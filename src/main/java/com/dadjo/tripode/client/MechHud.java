@@ -5,7 +5,6 @@ import com.dadjo.tripode.crawler.CrawlerEntity;
 import com.dadjo.tripode.crawler.CrawlerRig;
 import com.dadjo.tripode.entity.TripodEntity;
 import com.dadjo.tripode.mech.MechEntity;
-import com.mojang.blaze3d.platform.Window;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -90,53 +89,53 @@ public final class MechHud {
         }
     }
 
-    public static void render(GuiGraphics g, DeltaTracker delta) {
-        MechEntity mech = MechClient.piloted();
+    public static void render(GuiGraphics graphics, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
-        if (mech != null && !mc.options.hideGui) {
-            Window w = mc.getWindow();
-            float gui = (float)w.getGuiScale();
-            float scale = w.getHeight() / 720.0F / gui;
-            int vw = Math.round(w.getGuiScaledWidth() / scale);
-            int vh = 720;
-            g.pose().pushPose();
-            g.pose().scale(scale, scale, 1.0F);
-            float pt = delta.getGameTimeDeltaPartialTick(false);
-            float time = mech.pilotedFor + pt;
-            float boot = Mth.clamp((time - 44.0F) / 16.0F, 0.0F, 1.0F);
-            if (boot < 1.0F) {
-                g.fill(0, 0, vw, vh, argb(132099, (int)(245.0F * (1.0F - boot))));
-            }
+        if (mc.player == null || mc.options.hideGui) {
+            return;
+        }
+        MechEntity mech = MechClient.piloted();
+        if (mech == null) {
+            return;
+        }
+        HudCanvas.draw(graphics, mc.getWindow(), g -> draw(g, mc, mech, delta.getGameTimeDeltaPartialTick(false)));
+    }
 
-            struts(g, vw, vh, boot);
-            scanlines(g, vw, vh);
-            if (time < 60.0F) {
-                bootScreen(g, mc.font, vw, vh, time);
-            }
+    private static void draw(HudCanvas g, Minecraft mc, MechEntity mech, float pt) {
+        int vw = g.width;
+        int vh = g.height;
+        float time = mech.pilotedFor + pt;
+        float boot = Mth.clamp((time - 44.0F) / 16.0F, 0.0F, 1.0F);
+        if (boot < 1.0F) {
+            g.fill(0, 0, vw, vh, argb(132099, (int)(245.0F * (1.0F - boot))));
+        }
 
-            if (boot > 0.0F) {
-                int a = (int)(255.0F * boot);
-                reticle(g, vw, vh, a, time);
-                titles(g, mc.font, mech, vw, a, time);
-                headingTape(g, mc.font, mech, vw, a, pt);
-                horizon(g, mc.font, mech, vw, a, pt);
-                integrity(g, mc.font, mech, vh, a, time);
-                legs(g, mc.font, mech, vw, vh, a);
-                tracker(g, mc.font, vw, vh, a, time);
-                alerts(g, mc.font, mech, vw, vh, time);
-                text(g, mc.font, "SHIFT: EXIT      SPACE: LEAP", vw / 2 - 62, vh - 15, 0.62F, argb(12448472, a / 2));
-            }
+        struts(g, vw, vh, boot);
+        scanlines(g, vw, vh);
+        if (time < 60.0F) {
+            bootScreen(g, mc.font, vw, vh, time);
+        }
 
-            if (mech.hurtTime > 0) {
-                int alpha = (int)(mech.hurtTime / 10.0F * 110.0F);
-                frame(g, 0, 0, vw, vh, 10, argb(16730680, alpha));
-            }
+        if (boot > 0.0F) {
+            int a = (int)(255.0F * boot);
+            reticle(g, vw, vh, a, time);
+            titles(g, mc.font, mech, vw, a, time);
+            headingTape(g, mc.font, mech, vw, a, pt);
+            horizon(g, mc.font, mech, vw, a, pt);
+            integrity(g, mc.font, mech, vh, a, time);
+            legs(g, mc.font, mech, vw, vh, a);
+            tracker(g, mc.font, vw, vh, a, time);
+            alerts(g, mc.font, mech, vw, vh, time);
+            g.text(mc.font, "SHIFT: EXIT      SPACE: LEAP", vw / 2 - 62, vh - 15, 0.62F, argb(12448472, a / 2));
+        }
 
-            g.pose().popPose();
+        if (mech.hurtTime > 0) {
+            int alpha = (int)(mech.hurtTime / 10.0F * 110.0F);
+            frame(g, 0, 0, vw, vh, 10, argb(16730680, alpha));
         }
     }
 
-    private static void struts(GuiGraphics g, int vw, int vh, float open) {
+    private static void struts(HudCanvas g, int vw, int vh, float open) {
         int top = (int)Mth.lerp(open, vh / 2.0F, 62.0F);
         int bottom = (int)Mth.lerp(open, vh / 2.0F, 118.0F);
         int bevel = 44;
@@ -154,24 +153,24 @@ public final class MechHud {
         int line = argb(12448472, 90);
         g.fill(vw / 5, top, vw * 4 / 5, top + 1, line);
         g.fill(vw / 5, vh - bottom - 1, vw * 4 / 5, vh - bottom, line);
-        line(g, vw / 5, top, 0, top + bevel * 2, line);
-        line(g, vw * 4 / 5, top, vw, top + bevel * 2, line);
-        line(g, vw / 5, vh - bottom - 1, 0, vh - bottom - 1 - bevel * 2, line);
-        line(g, vw * 4 / 5, vh - bottom - 1, vw, vh - bottom - 1 - bevel * 2, line);
+        g.line(vw / 5, top, 0, top + bevel * 2, line);
+        g.line(vw * 4 / 5, top, vw, top + bevel * 2, line);
+        g.line(vw / 5, vh - bottom - 1, 0, vh - bottom - 1 - bevel * 2, line);
+        g.line(vw * 4 / 5, vh - bottom - 1, vw, vh - bottom - 1 - bevel * 2, line);
     }
 
-    private static void scanlines(GuiGraphics g, int vw, int vh) {
+    private static void scanlines(HudCanvas g, int vw, int vh) {
         for (int y = 0; y < vh; y += 3) {
             g.fill(0, y, vw, y + 1, 234881024);
         }
     }
 
-    private static void bootScreen(GuiGraphics g, Font f, int vw, int vh, float time) {
+    private static void bootScreen(HudCanvas g, Font f, int vw, int vh, float time) {
         int a = (int)(255.0F * Mth.clamp((60.0F - time) / 10.0F, 0.0F, 1.0F));
         if (a > 0) {
             int x = vw / 2 - 118;
             int y = vh / 2 - 44;
-            text(g, f, "UNIT M-4", x, y, 1.5F, argb(12448472, a));
+            g.text(f, "UNIT M-4", x, y, 1.5F, argb(12448472, a));
 
             for (int i = 0; i < BOOT.length; i++) {
                 float start = 6 + i * 8;
@@ -181,12 +180,12 @@ public final class MechHud {
 
                 String s = BOOT[i];
                 int shown = Math.min(s.length(), (int)((time - start) * 3.5F));
-                text(g, f, s.substring(0, shown), x, y + 26 + i * 14, 0.85F, argb(12448472, a));
+                g.text(f, s.substring(0, shown), x, y + 26 + i * 14, 0.85F, argb(12448472, a));
             }
         }
     }
 
-    private static void reticle(GuiGraphics g, int vw, int vh, int a, float time) {
+    private static void reticle(HudCanvas g, int vw, int vh, int a, float time) {
         int cx = vw / 2;
         int cy = vh / 2 - 12;
         int s = 26;
@@ -208,18 +207,18 @@ public final class MechHud {
         g.fill(cx + 44 - drift, cy, cx + 62 - drift, cy + 1, argb(12448472, a / 3));
     }
 
-    private static void titles(GuiGraphics g, Font f, MechEntity mech, int vw, int a, float time) {
-        text(g, f, "UNIT M-4", 22, 12, 1.25F, argb(12448472, a));
+    private static void titles(HudCanvas g, Font f, MechEntity mech, int vw, int a, float time) {
+        g.text(f, "UNIT M-4", 22, 12, 1.25F, argb(12448472, a));
         boolean blink = (int)(time / 12.0F) % 2 == 0;
-        text(g, f, (blink ? "● " : "  ") + "PILOT LINK ACTIVE", 22, 31, 0.7F, argb(12448472, a * 3 / 4));
+        g.text(f, (blink ? "● " : "  ") + "PILOT LINK ACTIVE", 22, 31, 0.7F, argb(12448472, a * 3 / 4));
         Direction s = mech.getSurface();
         String surface = s == Direction.UP ? "FLOOR" : (s == Direction.DOWN ? "CEILING" : "WALL");
         double speed = mech.position().distanceTo(new Vec3(mech.xo, mech.yo, mech.zo)) * 20.0;
-        rightText(g, f, "SURFACE  " + surface, vw - 22, 12, 1.0F, argb(12448472, a));
-        rightText(g, f, String.format(Locale.ROOT, "SPEED  %04.1f m/s", speed), vw - 22, 30, 0.75F, argb(12448472, a * 3 / 4));
+        g.rightText(f, "SURFACE  " + surface, vw - 22, 12, 1.0F, argb(12448472, a));
+        g.rightText(f, String.format(Locale.ROOT, "SPEED  %04.1f m/s", speed), vw - 22, 30, 0.75F, argb(12448472, a * 3 / 4));
     }
 
-    private static void headingTape(GuiGraphics g, Font f, MechEntity mech, int vw, int a, float pt) {
+    private static void headingTape(HudCanvas g, Font f, MechEntity mech, int vw, int a, float pt) {
         Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
         float heading = Mth.wrapDegrees(camera.getYRot() + 180.0F);
         int cx = vw / 2;
@@ -234,7 +233,7 @@ public final class MechHud {
                 boolean major = d % 45 == 0;
                 g.fill(x, y + (major ? 3 : 8), x + 1, y + 12, argb(12448472, major ? a : a / 2));
                 if (major) {
-                    centerText(g, f, compass(d), x, y - 7, 0.7F, argb(12448472, a));
+                    g.centerText(f, compass(d), x, y - 7, 0.7F, argb(12448472, a));
                 }
             }
         }
@@ -256,7 +255,7 @@ public final class MechHud {
         };
     }
 
-    private static void horizon(GuiGraphics g, Font f, MechEntity mech, int vw, int a, float pt) {
+    private static void horizon(HudCanvas g, Font f, MechEntity mech, int vw, int a, float pt) {
         int cx = vw - 66;
         int cy = 118;
         int r = 30;
@@ -265,7 +264,7 @@ public final class MechHud {
         Quaternionf inverse = LampFlare.toCamera(Minecraft.getInstance().getEntityRenderDispatcher()).conjugate();
         Vector3f up = inverse.transform(new Vector3f(0.0F, 1.0F, 0.0F));
         float angle = (float)Math.atan2(up.x, up.y);
-        circle(g, cx, cy, r, argb(12448472, a / 2));
+        HudCurve.RING_48.draw(g, cx, cy, r, argb(12448472, a / 2));
 
         for (int i = 0; i < 12; i++) {
             float t = i * (float) (Math.PI * 2) / 12.0F;
@@ -273,7 +272,7 @@ public final class MechHud {
             int y0 = cy - (int)(Mth.cos(t) * r);
             int x1 = cx + (int)(Mth.sin(t) * (r - 4));
             int y1 = cy - (int)(Mth.cos(t) * (r - 4));
-            line(g, x0, y0, x1, y1, argb(12448472, a / 2));
+            g.line(x0, y0, x1, y1, argb(12448472, a / 2));
         }
 
         int dx = (int)(Mth.cos(angle) * (r - 6));
@@ -281,22 +280,22 @@ public final class MechHud {
         int shift = (int)(up.z * 18.0F);
         int mx = cx + (int)(Mth.sin(angle) * shift);
         int my = cy - (int)(Mth.cos(angle) * shift);
-        line(g, mx - dx, my - dy, mx + dx, my + dy, argb(12448472, a));
+        g.line(mx - dx, my - dy, mx + dx, my + dy, argb(12448472, a));
         int ux = (int)(Mth.sin(angle) * 7.0F);
         int uy = (int)(-Mth.cos(angle) * 7.0F);
-        line(g, mx, my, mx + ux, my + uy, argb(12448472, a));
-        centerText(g, f, "ATTITUDE", cx, cy + r + 5, 0.6F, argb(12448472, a * 3 / 4));
+        g.line(mx, my, mx + ux, my + uy, argb(12448472, a));
+        g.centerText(f, "ATTITUDE", cx, cy + r + 5, 0.6F, argb(12448472, a * 3 / 4));
     }
 
-    private static void integrity(GuiGraphics g, Font f, MechEntity mech, int vh, int a, float time) {
+    private static void integrity(HudCanvas g, Font f, MechEntity mech, int vh, int a, float time) {
         int x = 22;
         int y = vh - 92;
         int segments = 20;
         float share = mech.getHealth() / mech.getMaxHealth();
         boolean bad = share < 0.3F;
         int colour = bad ? 16730680 : 12448472;
-        text(g, f, "HULL INTEGRITY", x, y, 0.85F, argb(colour, a));
-        rightText(g, f, Math.round(share * 100.0F) + " %", x + 200, y - 2, 1.1F, argb(colour, a));
+        g.text(f, "HULL INTEGRITY", x, y, 0.85F, argb(colour, a));
+        g.rightText(f, Math.round(share * 100.0F) + " %", x + 200, y - 2, 1.1F, argb(colour, a));
         int filled = Mth.ceil(share * segments);
 
         for (int i = 0; i < segments; i++) {
@@ -309,7 +308,7 @@ public final class MechHud {
         }
     }
 
-    private static void legs(GuiGraphics g, Font f, MechEntity mech, int vw, int vh, int a) {
+    private static void legs(HudCanvas g, Font f, MechEntity mech, int vw, int vh, int a) {
         int cx = vw / 2;
         int cy = vh - 62;
         int bw = 13;
@@ -330,8 +329,8 @@ public final class MechHud {
                 int kneeY = hipY + sy * 4 - 3;
                 int footX = cx + sx * (bw + (row == 1 ? 46 : 38));
                 int footY = hipY + sy * 14 + 4;
-                line(g, hipX, hipY, kneeX, kneeY, c);
-                line(g, kneeX, kneeY, footX, footY, c);
+                g.line(hipX, hipY, kneeX, kneeY, c);
+                g.line(kneeX, kneeY, footX, footY, c);
                 boolean grounded = false;
                 if (rig != null) {
                     for (CrawlerRig.Leg l : rig.legs) {
@@ -350,10 +349,10 @@ public final class MechHud {
             }
         }
 
-        centerText(g, f, "GRIP " + down + "/6", cx, cy + bh + 4, 0.7F, argb(down == 0 ? 16730680 : 12448472, a));
+        g.centerText(f, "GRIP " + down + "/6", cx, cy + bh + 4, 0.7F, argb(down == 0 ? 16730680 : 12448472, a));
     }
 
-    private static void tracker(GuiGraphics g, Font f, int vw, int vh, int a, float time) {
+    private static void tracker(HudCanvas g, Font f, int vw, int vh, int a, float time) {
         int r = 88;
         int cx = vw - 22 - r;
         int cy = vh - 22;
@@ -361,16 +360,16 @@ public final class MechHud {
         int line = argb(12448472, a / 3);
 
         for (int k = 1; k <= 4; k++) {
-            arc(g, cx, cy, r * k / 4, line);
+            HudCurve.TRACKER.draw(g, cx, cy, r * k / 4, line);
         }
 
         for (int i = -2; i <= 2; i++) {
             float t = i * (float) Math.PI / 6.0F;
-            line(g, cx, cy, cx + (int)(Mth.sin(t) * r), cy - (int)(Mth.cos(t) * r), line);
+            g.line(cx, cy, cx + (int)(Mth.sin(t) * r), cy - (int)(Mth.cos(t) * r), line);
         }
 
         float ring = pulse / 34.0F;
-        arc(g, cx, cy, (int)(ring * r), argb(12448472, (int)(a * (1.0F - ring) * 0.8F)));
+        HudCurve.TRACKER.draw(g, cx, cy, (int)(ring * r), argb(12448472, (int)(a * (1.0F - ring) * 0.8F)));
 
         for (MechHud.Blip b : blips) {
             float d = Mth.sqrt(b.right * b.right + b.ahead * b.ahead);
@@ -387,19 +386,19 @@ public final class MechHud {
         }
 
         g.fill(cx - 1, cy - 2, cx + 2, cy + 1, argb(12448472, a));
-        text(g, f, "MOTION TRACKER", cx - r - 2, cy - r - 4, 0.65F, argb(12448472, a * 3 / 4));
+        g.text(f, "MOTION TRACKER", cx - r - 2, cy - r - 4, 0.65F, argb(12448472, a * 3 / 4));
         String read = nearest < 0.0 ? "NO CONTACT" : String.format(Locale.ROOT, "CONTACT  %02d m", (int)nearest);
-        rightText(g, f, read, cx + r + 2, cy - r - 4, 0.65F, argb(nearest >= 0.0 && nearest < 12.0 ? 16730680 : 12448472, a));
+        g.rightText(f, read, cx + r + 2, cy - r - 4, 0.65F, argb(nearest >= 0.0 && nearest < 12.0 ? 16730680 : 12448472, a));
     }
 
-    private static void alerts(GuiGraphics g, Font f, MechEntity mech, int vw, int vh, float time) {
+    private static void alerts(HudCanvas g, Font f, MechEntity mech, int vw, int vh, float time) {
         boolean flash = (int)(time / 8.0F) % 2 == 0;
         if (mech.getHealth() / mech.getMaxHealth() < 0.3F && flash) {
-            centerText(g, f, "▲ HULL CRITICAL ▲", vw / 2, 86, 1.2F, argb(16730680, 255));
+            g.centerText(f, "▲ HULL CRITICAL ▲", vw / 2, 86, 1.2F, argb(16730680, 255));
         }
 
         if (mech.blockedByNarrow()) {
-            centerText(g, f, "OPENING TOO NARROW", vw / 2, vh / 2 + 34, 1.0F, argb(16761418, flash ? 255 : 170));
+            g.centerText(f, "OPENING TOO NARROW", vw / 2, vh / 2 + 34, 1.0F, argb(16761418, flash ? 255 : 170));
         }
 
         if (tripodAt >= 0.0) {
@@ -407,7 +406,7 @@ public final class MechHud {
             String where = Math.abs(deg) < 30.0F ? "AHEAD" : (Math.abs(deg) > 150.0F ? "BEHIND" : (deg > 0.0F ? "RIGHT" : "LEFT"));
             int colour = tripodAt < 90.0 ? 16730680 : 12448472;
             if (tripodAt >= 90.0 || flash) {
-                centerText(g, f, String.format(Locale.ROOT, "TRIPOD  %d m  %s", (int)tripodAt, where), vw / 2, 66, 0.9F, argb(colour, 255));
+                g.centerText(f, String.format(Locale.ROOT, "TRIPOD  %d m  %s", (int)tripodAt, where), vw / 2, 66, 0.9F, argb(colour, 255));
             }
         }
     }
@@ -416,67 +415,11 @@ public final class MechHud {
         return Mth.clamp(alpha, 0, 255) << 24 | rgb & 16777215;
     }
 
-    private static void text(GuiGraphics g, Font f, String s, int x, int y, float size, int colour) {
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0.0F);
-        g.pose().scale(size * 1.5F, size * 1.5F, 1.0F);
-        g.drawString(f, s, 0, 0, colour, false);
-        g.pose().popPose();
-    }
-
-    private static void rightText(GuiGraphics g, Font f, String s, int x, int y, float size, int colour) {
-        text(g, f, s, x - (int)(f.width(s) * size * 1.5F), y, size, colour);
-    }
-
-    private static void centerText(GuiGraphics g, Font f, String s, int x, int y, float size, int colour) {
-        text(g, f, s, x - (int)(f.width(s) * size * 0.75F), y, size, colour);
-    }
-
-    private static void frame(GuiGraphics g, int x0, int y0, int x1, int y1, int t, int colour) {
+    private static void frame(HudCanvas g, int x0, int y0, int x1, int y1, int t, int colour) {
         g.fill(x0, y0, x1, y0 + t, colour);
         g.fill(x0, y1 - t, x1, y1, colour);
         g.fill(x0, y0 + t, x0 + t, y1 - t, colour);
         g.fill(x1 - t, y0 + t, x1, y1 - t, colour);
-    }
-
-    private static void line(GuiGraphics g, int x0, int y0, int x1, int y1, int colour) {
-        int dx = Math.abs(x1 - x0);
-        int dy = Math.abs(y1 - y0);
-        int steps = Math.max(dx, dy);
-        if (steps == 0) {
-            g.fill(x0, y0, x0 + 1, y0 + 1, colour);
-        } else {
-            int lastX = x0;
-            int lastY = y0;
-
-            for (int i = 1; i <= steps; i++) {
-                int x = x0 + (x1 - x0) * i / steps;
-                int y = y0 + (y1 - y0) * i / steps;
-                if (i == steps || x != lastX && y != lastY) {
-                    g.fill(Math.min(lastX, x), Math.min(lastY, y), Math.max(lastX, x) + 1, Math.max(lastY, y) + 1, colour);
-                    lastX = x;
-                    lastY = y;
-                }
-            }
-        }
-    }
-
-    private static void circle(GuiGraphics g, int cx, int cy, int r, int colour) {
-        for (int i = 0; i < 48; i++) {
-            float t0 = i * (float) (Math.PI * 2) / 48.0F;
-            float t1 = (i + 1) * (float) (Math.PI * 2) / 48.0F;
-            line(g, cx + (int)(Mth.cos(t0) * r), cy + (int)(Mth.sin(t0) * r), cx + (int)(Mth.cos(t1) * r), cy + (int)(Mth.sin(t1) * r), colour);
-        }
-    }
-
-    private static void arc(GuiGraphics g, int cx, int cy, int r, int colour) {
-        if (r > 0) {
-            for (int i = 0; i < 24; i++) {
-                float t0 = (float) (-Math.PI / 2) + i * (float) Math.PI / 24.0F;
-                float t1 = (float) (-Math.PI / 2) + (i + 1) * (float) Math.PI / 24.0F;
-                line(g, cx + (int)(Mth.sin(t0) * r), cy - (int)(Mth.cos(t0) * r), cx + (int)(Mth.sin(t1) * r), cy - (int)(Mth.cos(t1) * r), colour);
-            }
-        }
     }
 
     private record Blip(float right, float ahead, boolean big) {

@@ -31,6 +31,7 @@ public final class PilotHud {
     private static final double SENSE = 64.0;
     private static int lifeCount;
     private static boolean canFire;
+    private static PilotLids lids;
     public static String debug = "";
 
     private PilotHud() {
@@ -89,43 +90,43 @@ public final class PilotHud {
         }
     }
 
-    public static void render(GuiGraphics g, DeltaTracker delta) {
-        float pt = delta.getGameTimeDeltaPartialTick(false);
-        TripodEntity t = PilotClient.piloted();
+    public static void render(GuiGraphics graphics, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
-        if (t != null && mc.player != null && !mc.options.hideGui) {
-            Window w = mc.getWindow();
-            float gui = (float)w.getGuiScale();
-            float scale = w.getHeight() / 720.0F / gui;
-            int vw = Math.round(w.getGuiScaledWidth() / scale);
-            int vh = 720;
-            g.pose().pushPose();
-            g.pose().scale(scale, scale, 1.0F);
-            float time = PilotClient.linkedFor + pt;
-            Font f = mc.font;
-            float open = Mth.clamp((time - 30.0F) / 24.0F, 0.0F, 1.0F);
-            lids(g, vw, vh, open, time);
-            if (time < 56.0F) {
-                wake(g, f, vw, vh, time);
-            }
+        if (mc.player == null || mc.options.hideGui) {
+            return;
+        }
+        TripodEntity t = PilotClient.piloted();
+        if (t == null) {
+            return;
+        }
+        HudCanvas.draw(graphics, mc.getWindow(), g -> draw(g, mc, t, delta.getGameTimeDeltaPartialTick(false)));
+    }
 
-            if (open > 0.0F) {
-                int a = (int)(255.0F * open);
-                script(g, vw, vh, a, time);
-                sigil(g, t, vw, vh, a, time);
-                weapon(g, f, t, vw, vh, a);
-                arms(g, f, t, vw, vh, a, time);
-                hull(g, f, t, vw, vh, a);
-                sense(g, f, vw, vh, a, time);
-                heading(g, t, vw, a);
-                centerText(g, f, tr("tripode.pilot.controls"), vw / 2, vh - 22, 0.6F, argb(15916232, a / 2));
-            }
+    private static void draw(HudCanvas g, Minecraft mc, TripodEntity t, float pt) {
+        int vw = g.width;
+        int vh = g.height;
+        float time = PilotClient.linkedFor + pt;
+        Font f = mc.font;
+        float open = Mth.clamp((time - 30.0F) / 24.0F, 0.0F, 1.0F);
+        drawLids(g, mc.getWindow(), open, time);
+        if (time < 56.0F) {
+            wake(g, f, vw, vh, time);
+        }
 
-            if (t.hurtTime > 0) {
-                g.fill(0, 0, vw, vh, argb(14690332, t.hurtTime * 9));
-            }
+        if (open > 0.0F) {
+            int a = (int)(255.0F * open);
+            script(g, vw, vh, a, time);
+            sigil(g, t, vw, vh, a, time);
+            weapon(g, f, t, vw, vh, a);
+            arms(g, f, t, vw, vh, a, time);
+            hull(g, f, t, vw, vh, a);
+            sense(g, f, vw, vh, a, time);
+            heading(g, t, vw, a);
+            g.centerText(f, tr("tripode.pilot.controls"), vw / 2, vh - 22, 0.6F, argb(15916232, a / 2));
+        }
 
-            g.pose().popPose();
+        if (t.hurtTime > 0) {
+            g.fill(0, 0, vw, vh, argb(14690332, t.hurtTime * 9));
         }
     }
 
@@ -133,44 +134,20 @@ public final class PilotHud {
         return Component.translatable(key).getString();
     }
 
-    private static void lids(GuiGraphics g, int vw, int vh, float open, float time) {
-        int cy = vh / 2;
-        double gap = Mth.lerp(open, 2.0, vh * 0.47);
-        int rim = argb(14690332, 200);
-        int lastTop = -1;
-        int lastBottom = -1;
-
-        for (int x = 0; x < vw; x += 4) {
-            double u = (x - vw / 2.0) / (vw / 2.0);
-            double h = gap * Math.sqrt(Math.max(0.0, 1.0 - Math.pow(Math.abs(u), 2.6))) + gap * 0.18;
-            int top = (int)(cy - h);
-            int bottom = (int)(cy + h);
-            g.fill(x, 0, x + 4, Math.max(0, top), argb(655875, 235));
-            g.fill(x, Math.min(vh, bottom), x + 4, vh, argb(655875, 235));
-
-            for (int k = 0; k < 6; k++) {
-                g.fill(x, top + k, x + 4, top + k + 1, argb(14690332, 120 - k * 20));
-                g.fill(x, bottom - k - 1, x + 4, bottom - k, argb(14690332, 120 - k * 20));
-            }
-
-            if (lastTop >= 0) {
-                line(g, x - 4, lastTop, x, top, rim);
-                line(g, x - 4, lastBottom, x, bottom, rim);
-            }
-
-            lastTop = top;
-            lastBottom = bottom;
-        }
-
-        for (int y = 0; y < vh; y += 3) {
-            g.fill(0, y, vw, y + 1, 270532608);
-        }
-
-        int sweep = (int)(time * 6.0F % vh);
-        g.fill(0, sweep, vw, sweep + 2, argb(16742970, 26));
+    static void invalidateLids() {
+        lids = null;
     }
 
-    private static void wake(GuiGraphics g, Font f, int vw, int vh, float time) {
+    private static void drawLids(HudCanvas g, Window window, float open, float time) {
+        if (lids == null || !lids.matches(g.width, g.height, window.getWidth(), window.getHeight(), window.getGuiScale())) {
+            lids = new PilotLids(g.width, g.height, window.getWidth(), window.getHeight(), window.getGuiScale());
+        }
+        lids.draw(g, open);
+        int sweep = (int)(time * 6.0F % g.height);
+        g.fill(0, sweep, g.width, sweep + 2, argb(16742970, 26));
+    }
+
+    private static void wake(HudCanvas g, Font f, int vw, int vh, float time) {
         int a = (int)(255.0F * Mth.clamp((56.0F - time) / 10.0F, 0.0F, 1.0F));
         if (a > 0) {
             int x = vw / 2 - 150;
@@ -184,11 +161,11 @@ public final class PilotHud {
                 }
             }
 
-            centerText(g, f, tr("tripode.pilot.link"), vw / 2, y + 82, 1.0F, argb(15916232, a));
+            g.centerText(f, tr("tripode.pilot.link"), vw / 2, y + 82, 1.0F, argb(15916232, a));
         }
     }
 
-    private static void script(GuiGraphics g, int vw, int vh, int a, float time) {
+    private static void script(HudCanvas g, int vw, int vh, int a, float time) {
         int scroll = (int)(time * 0.9F);
 
         for (int side = 0; side < 2; side++) {
@@ -205,23 +182,21 @@ public final class PilotHud {
         }
     }
 
-    private static void glyph(GuiGraphics g, int x, int y, int seed, int colour) {
+    private static void glyph(HudCanvas g, int x, int y, int seed, int colour) {
         int h = seed * -1640531535;
-        int[] px = new int[]{0, 6, 12};
-        int[] py = new int[]{0, 6, 12};
         int strokes = 2 + (h >>> 3 & 1) + (h >>> 9 & 1);
 
         for (int s = 0; s < strokes; s++) {
             int k = h >>> s * 7;
-            int x0 = px[(k & 3) % 3];
-            int y0 = py[(k >>> 2) % 3];
-            int x1 = px[(k >>> 4) % 3];
-            int y1 = py[(k >>> 6) % 3];
+            int x0 = 6 * ((k & 3) % 3);
+            int y0 = 6 * ((k >>> 2) % 3);
+            int x1 = 6 * ((k >>> 4) % 3);
+            int y1 = 6 * ((k >>> 6) % 3);
             if (x0 == x1 && y0 == y1) {
                 y1 = 12 - y1;
             }
 
-            line(g, x + x0, y + y0, x + x1, y + y1, colour);
+            g.line(x + x0, y + y0, x + x1, y + y1, colour);
         }
 
         if ((h >>> 20 & 3) == 0) {
@@ -229,13 +204,13 @@ public final class PilotHud {
         }
     }
 
-    private static void sigil(GuiGraphics g, TripodEntity ship, int vw, int vh, int a, float time) {
+    private static void sigil(HudCanvas g, TripodEntity ship, int vw, int vh, int a, float time) {
         int cx = vw / 2;
         int cy = vh / 2;
         boolean canFire = PilotClient.capsule() ? ship.syncedSent() < 3 && ship.syncedRaised() < 0 : PilotHud.canFire;
         int colour = canFire ? argb(16742970, a) : argb(15916232, a / 2);
         int r = canFire ? 16 : 22;
-        ring(g, cx, cy, r, colour, 40);
+        HudCurve.RING_40.draw(g, cx, cy, r, colour);
         float turn = time * (canFire ? 0.06F : 0.02F);
 
         for (int k = 0; k < 3; k++) {
@@ -244,32 +219,32 @@ public final class PilotHud {
             int y0 = cy - (int)(Mth.cos(t) * (r + 4));
             int x1 = cx + (int)(Mth.sin(t) * (r + 18));
             int y1 = cy - (int)(Mth.cos(t) * (r + 18));
-            line(g, x0, y0, x1, y1, colour);
+            g.line(x0, y0, x1, y1, colour);
             float b = t + 0.25F;
-            line(g, x1, y1, cx + (int)(Mth.sin(b) * (r + 13)), cy - (int)(Mth.cos(b) * (r + 13)), colour);
+            g.line(x1, y1, cx + (int)(Mth.sin(b) * (r + 13)), cy - (int)(Mth.cos(b) * (r + 13)), colour);
         }
 
         g.fill(cx - 1, cy - 1, cx + 2, cy + 2, colour);
         if (!canFire && !PilotClient.capsule()) {
-            centerText(g, Minecraft.getInstance().font, tr("tripode.pilot.angle"), cx, cy + r + 26, 0.65F, argb(15916232, a / 2));
+            g.centerText(Minecraft.getInstance().font, tr("tripode.pilot.angle"), cx, cy + r + 26, 0.65F, argb(15916232, a / 2));
         }
     }
 
-    private static void weapon(GuiGraphics g, Font f, TripodEntity t, int vw, int vh, int a) {
+    private static void weapon(HudCanvas g, Font f, TripodEntity t, int vw, int vh, int a) {
         int cx = vw / 2;
         int y = vh / 2 - 92;
         boolean pod = PilotClient.capsule();
-        centerText(g, f, tr(pod ? "tripode.pilot.weapon.pod" : "tripode.pilot.weapon.ray"), cx, y, 0.85F, argb(16742970, a));
+        g.centerText(f, tr(pod ? "tripode.pilot.weapon.pod" : "tripode.pilot.weapon.ray"), cx, y, 0.85F, argb(16742970, a));
         if (pod) {
             int out = t.syncedSent();
             String line = t.syncedRaised() >= 0
                 ? tr("tripode.pilot.aiming")
                 : (out >= 3 ? tr("tripode.pilot.full") : tr("tripode.pilot.crawlers") + "  " + out + " / 3");
-            centerText(g, f, line, cx, y + 14, 0.65F, argb(out >= 3 ? 14690332 : 15916232, a * 3 / 4));
+            g.centerText(f, line, cx, y + 14, 0.65F, argb(out >= 3 ? 14690332 : 15916232, a * 3 / 4));
         }
     }
 
-    private static void arms(GuiGraphics g, Font f, TripodEntity t, int vw, int vh, int a, float time) {
+    private static void arms(HudCanvas g, Font f, TripodEntity t, int vw, int vh, int a, float time) {
         long now = t.level().getGameTime();
 
         for (int arm = 0; arm < 2; arm++) {
@@ -278,7 +253,7 @@ public final class PilotHud {
             int cx = vw / 2 + side * 150;
             int cy = vh / 2;
             int base = argb(15916232, a / 4);
-            arcSide(g, cx, cy, 70, side, 1.0F, base);
+            HudCurve.ARM.draw(g, cx, cy, 70, base, side, 1.0F);
             String state;
             int colour;
             float fill;
@@ -301,18 +276,18 @@ public final class PilotHud {
                 fill = (float)(3.0 - phase);
             }
 
-            arcSide(g, cx, cy, 70, side, fill, colour);
-            arcSide(g, cx, cy, 66, side, fill, colour);
+            HudCurve.ARM.draw(g, cx, cy, 70, colour, side, fill);
+            HudCurve.ARM.draw(g, cx, cy, 66, colour, side, fill);
             int tx = cx + side * 18;
             if (side < 0) {
-                rightText(g, f, tr(state), tx, cy - 6, 0.7F, colour);
+                g.rightText(f, tr(state), tx, cy - 6, 0.7F, colour);
             } else {
-                text(g, f, tr(state), tx, cy - 6, 0.7F, colour);
+                g.text(f, tr(state), tx, cy - 6, 0.7F, colour);
             }
         }
     }
 
-    private static void hull(GuiGraphics g, Font f, TripodEntity t, int vw, int vh, int a) {
+    private static void hull(HudCanvas g, Font f, TripodEntity t, int vw, int vh, int a) {
         float share = t.getHealth() / t.getMaxHealth();
         int plates = 24;
         int filled = Mth.ceil(share * plates);
@@ -326,17 +301,17 @@ public final class PilotHud {
             g.fill(x, y + lift, x + 11, y + lift + 7, i < filled ? argb(colour, a) : argb(15916232, a / 8));
         }
 
-        centerText(g, f, tr("tripode.pilot.hull") + "  " + Math.round(share * 100.0F) + " %", cx, y + 20, 0.7F, argb(colour, a));
+        g.centerText(f, tr("tripode.pilot.hull") + "  " + Math.round(share * 100.0F) + " %", cx, y + 20, 0.7F, argb(colour, a));
     }
 
-    private static void sense(GuiGraphics g, Font f, int vw, int vh, int a, float time) {
+    private static void sense(HudCanvas g, Font f, int vw, int vh, int a, float time) {
         int r = 70;
         int cx = 80 + r;
         int cy = vh - 70 - r / 2;
-        ring(g, cx, cy, r, argb(15916232, a / 4), 48);
-        ring(g, cx, cy, r / 2, argb(15916232, a / 6), 32);
+        HudCurve.RING_48.draw(g, cx, cy, r, argb(15916232, a / 4));
+        HudCurve.RING_32.draw(g, cx, cy, r / 2, argb(15916232, a / 6));
         float pulse = time % 30.0F / 30.0F;
-        ring(g, cx, cy, (int)(pulse * r), argb(16742970, (int)(a * (1.0F - pulse) * 0.5F)), 40);
+        HudCurve.RING_40.draw(g, cx, cy, (int)(pulse * r), argb(16742970, (int)(a * (1.0F - pulse) * 0.5F)));
 
         for (int k = 0; k < 3; k++) {
             float t = k * (float) (Math.PI * 2) / 3.0F;
@@ -356,19 +331,19 @@ public final class PilotHud {
             int y = cy - (int)(l.ahead * k * r);
             if (l.you) {
                 int c = argb(15916232, a);
-                line(g, x, y - 5, x + 5, y, c);
-                line(g, x + 5, y, x, y + 5, c);
-                line(g, x, y + 5, x - 5, y, c);
-                line(g, x - 5, y, x, y - 5, c);
+                g.line(x, y - 5, x + 5, y, c);
+                g.line(x + 5, y, x, y + 5, c);
+                g.line(x, y + 5, x - 5, y, c);
+                g.line(x - 5, y, x, y - 5, c);
             } else {
                 g.fill(x - 2, y - 2, x + 3, y + 3, argb(14690332, a));
             }
         }
 
-        text(g, f, tr("tripode.pilot.life") + "  " + lifeCount, cx - r, cy - r - 16, 0.65F, argb(15916232, a * 3 / 4));
+        g.text(f, tr("tripode.pilot.life") + "  " + lifeCount, cx - r, cy - r - 16, 0.65F, argb(15916232, a * 3 / 4));
     }
 
-    private static void heading(GuiGraphics g, TripodEntity t, int vw, int a) {
+    private static void heading(HudCanvas g, TripodEntity t, int vw, int a) {
         Minecraft mc = Minecraft.getInstance();
         float look = Mth.wrapDegrees(mc.gameRenderer.getMainCamera().getYRot());
         float body = Mth.wrapDegrees(t.getYRot());
@@ -391,8 +366,8 @@ public final class PilotHud {
         float off = Mth.wrapDegrees(body - look);
         if (Math.abs(off) <= 50.0F) {
             int x = cx + (int)(off / 50.0F * half);
-            line(g, x - 5, y + 8, x, y + 2, argb(16742970, a));
-            line(g, x, y + 2, x + 5, y + 8, argb(16742970, a));
+            g.line(x - 5, y + 8, x, y + 2, argb(16742970, a));
+            g.line(x, y + 2, x + 5, y + 8, argb(16742970, a));
         }
 
         g.fill(cx, y, cx + 1, y + 6, argb(15916232, a));
@@ -400,72 +375,6 @@ public final class PilotHud {
 
     private static int argb(int rgb, int alpha) {
         return Mth.clamp(alpha, 0, 255) << 24 | rgb & 16777215;
-    }
-
-    private static void text(GuiGraphics g, Font f, String s, int x, int y, float size, int colour) {
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0.0F);
-        g.pose().scale(size * 1.5F, size * 1.5F, 1.0F);
-        g.drawString(f, s, 0, 0, colour, false);
-        g.pose().popPose();
-    }
-
-    private static void rightText(GuiGraphics g, Font f, String s, int x, int y, float size, int colour) {
-        text(g, f, s, x - (int)(f.width(s) * size * 1.5F), y, size, colour);
-    }
-
-    private static void centerText(GuiGraphics g, Font f, String s, int x, int y, float size, int colour) {
-        text(g, f, s, x - (int)(f.width(s) * size * 0.75F), y, size, colour);
-    }
-
-    private static void line(GuiGraphics g, int x0, int y0, int x1, int y1, int colour) {
-        int dx = Math.abs(x1 - x0);
-        int dy = Math.abs(y1 - y0);
-        int steps = Math.max(dx, dy);
-        if (steps == 0) {
-            g.fill(x0, y0, x0 + 1, y0 + 1, colour);
-        } else {
-            int lastX = x0;
-            int lastY = y0;
-
-            for (int i = 1; i <= steps; i++) {
-                int x = x0 + (x1 - x0) * i / steps;
-                int y = y0 + (y1 - y0) * i / steps;
-                if (i == steps || x != lastX && y != lastY) {
-                    g.fill(Math.min(lastX, x), Math.min(lastY, y), Math.max(lastX, x) + 1, Math.max(lastY, y) + 1, colour);
-                    lastX = x;
-                    lastY = y;
-                }
-            }
-        }
-    }
-
-    private static void ring(GuiGraphics g, int cx, int cy, int r, int colour, int n) {
-        if (r > 0) {
-            for (int i = 0; i < n; i++) {
-                float t0 = i * (float) (Math.PI * 2) / n;
-                float t1 = (i + 1) * (float) (Math.PI * 2) / n;
-                line(g, cx + (int)(Mth.cos(t0) * r), cy + (int)(Mth.sin(t0) * r), cx + (int)(Mth.cos(t1) * r), cy + (int)(Mth.sin(t1) * r), colour);
-            }
-        }
-    }
-
-    private static void arcSide(GuiGraphics g, int cx, int cy, int r, int side, float share, int colour) {
-        int n = 20;
-        int upTo = (int)(n * Mth.clamp(share, 0.0F, 1.0F));
-
-        for (int i = 0; i < upTo; i++) {
-            float t0 = -0.9F + i * 1.8F / n;
-            float t1 = -0.9F + (i + 1) * 1.8F / n;
-            line(
-                g,
-                cx + side * (int)(Mth.cos(t0) * r) - side * r,
-                cy - (int)(Mth.sin(t0) * r),
-                cx + side * (int)(Mth.cos(t1) * r) - side * r,
-                cy - (int)(Mth.sin(t1) * r),
-                colour
-            );
-        }
     }
 
     private record Life(float right, float ahead, boolean you) {
