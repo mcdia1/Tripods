@@ -1,5 +1,7 @@
 package com.dadjo.tripode.crawler;
 
+import com.dadjo.tripode.entity.TripodSafety;
+
 import com.dadjo.tripode.Tripode;
 import com.dadjo.tripode.entity.TripodEntity;
 import net.minecraft.server.level.ServerLevel;
@@ -47,6 +49,7 @@ final class Capture {
     }
 
     void start(ServerPlayer v) {
+        if (TripodSafety.protects(mob, v.getUUID())) return;
         this.victim = v;
         this.age = 0;
         this.arrivedFor = 0;
@@ -63,14 +66,14 @@ final class Capture {
                 && this.mob.level() instanceof ServerLevel sl
                 && sl.getEntity(this.mob.ownerId) instanceof TripodEntity t
                 && t.isAlive()
-                && !t.dying()
+                && !t.dying() && t.autonomous() && !t.isOwner(victim)
             ? t
             : null;
     }
 
     boolean tick() {
         ServerPlayer v = this.victim;
-        if (v != null && v.isAlive() && !v.isRemoved() && !v.hasDisconnected()) {
+        if (v != null && !TripodSafety.protects(mob, v.getUUID()) && v.isAlive() && !v.isRemoved() && !v.hasDisconnected()) {
             this.age++;
             if (this.age <= 4 && !CrawlerMind.reaches(this.mob, v, this.mob.crawler.center())) {
                 this.end();
@@ -152,6 +155,7 @@ final class Capture {
     }
 
     private void hurt(ServerPlayer v, float amount) {
+        if (TripodSafety.protects(mob, v.getUUID())) return;
         float a = Math.min(amount, v.getHealth() - 2.0F);
         if (a > 0.0F) {
             v.hurt(this.mob.damageSources().mobAttack(this.mob), a);
@@ -193,13 +197,13 @@ final class Capture {
     void release() {
         ServerPlayer v = this.victim;
         this.end();
-        if (v != null && v.isAlive()) {
+        if (v != null && !TripodSafety.protects(mob, v.getUUID()) && v.isAlive()) {
             v.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 1, false, true));
             v.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 160, 1, false, true));
         }
     }
 
-    private void end() {
+    void end() {
         if (this.victim != null) {
             Aloft.release(this.victim);
         }

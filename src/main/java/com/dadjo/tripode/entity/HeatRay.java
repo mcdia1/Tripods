@@ -122,7 +122,19 @@ public final class HeatRay {
         }
     }
 
+    void cancel() {
+        for (int arm = 0; arm < 2; arm++) {
+            start[arm] = -100000L;
+            target[arm] = -1;
+            atMob[arm] = manual[arm] = false;
+            base[arm] = side[arm] = aim[arm] = null;
+            miss[arm] = Vec3.ZERO;
+            e.setRay(arm, -100000, Vec3.ZERO);
+        }
+    }
+
     void tick(ServerLevel sl) {
+        if (e.standby()) return;
         if (this.e.awake() && !this.e.deploying()) {
             if (forced || this.inTests || !(sl.getServer() instanceof GameTestServer)) {
                 long now = sl.getGameTime();
@@ -137,7 +149,7 @@ public final class HeatRay {
                     if (t >= 170L) {
                         Vec3 burn = forced ? null : this.e.brain.burnAt();
                         boolean mobs = !this.hostile() && burn == null && this.e.brain.mayBurnMobs();
-                        if (this.e.pilot() == null
+                        if (this.e.autonomous() && this.e.pilot() == null
                             && now >= this.next[arm]
                             && (this.hostile() || burn != null || mobs)
                             && now - this.start[1 - arm] >= (this.hostile() ? 40 : 170)) {
@@ -180,7 +192,7 @@ public final class HeatRay {
                         }
                     } else {
                         Entity preyx = sl.getEntity(this.target[arm]);
-                        boolean there = preyx instanceof LivingEntity l && l.isAlive();
+                        boolean there = preyx instanceof LivingEntity l && !e.isOwner(l) && l.isAlive();
                         if (t < 40L) {
                             if (beatsAt(t)) {
                                 sl.playSound(
@@ -287,6 +299,7 @@ public final class HeatRay {
     }
 
     public boolean pilotFire(ServerLevel sl) {
+        if (!e.validPilot(e.pilot()) || sl != e.level()) return false;
         Vec3 at = this.e.pilotTarget();
         if (at != null && this.e.awake() && !this.e.deploying()) {
             long now = sl.getGameTime();
@@ -430,6 +443,7 @@ public final class HeatRay {
     }
 
     private boolean fair(LivingEntity l) {
+        if (e.isOwner(l)) return false;
         return l.isAlive()
                 && !(l instanceof TripodEntity)
                 && !(l instanceof CrawlerEntity)
@@ -468,12 +482,12 @@ public final class HeatRay {
         if (hit.getType() == Type.BLOCK) {
             sl.sendParticles(ParticleTypes.FLAME, end.x, end.y, end.z, 6, 0.6, 0.6, 0.6, 0.05);
             if (t % 8 == 0 && Traces.on(sl)) {
-                Traces.scorch(sl, end, this.e.getRandom());
+                Traces.scorch(sl, end, this.e.getRandom(), e);
             }
 
             sl.sendParticles(ParticleTypes.LARGE_SMOKE, end.x, end.y, end.z, 3, 0.8, 0.8, 0.8, 0.03);
             if (t % 4 == 0) {
-                sl.explode(this.e, null, SPARE_TRIPOD, end.x, end.y, end.z, 2.4F, true, ExplosionInteraction.MOB);
+                sl.explode(this.e, null, SPARE_TRIPOD, end.x, end.y, end.z, 2.4F, !e.personal(), ExplosionInteraction.MOB);
             }
         }
     }

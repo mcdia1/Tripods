@@ -48,6 +48,8 @@ public record PilotInput(float forward, float yaw, float pitch, byte flags) impl
     }
 
     public static void apply(ServerPlayer p, PilotInput in) {
+        if (!Float.isFinite(in.forward) || !Float.isFinite(in.yaw) || !Float.isFinite(in.pitch)
+            || Math.abs(in.pitch) > 90 || (in.flags & ~(FIRE | HORN | LET_GO | CAPSULE)) != 0) return;
         if (p != null) {
             TripodEntity t = LinkItem.piloted(p);
             if (t != null) {

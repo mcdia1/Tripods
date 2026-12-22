@@ -9,6 +9,8 @@ import com.dadjo.tripode.entity.TripodPod;
 import com.dadjo.tripode.item.CarnetItem;
 import com.dadjo.tripode.item.FlashlightItem;
 import com.dadjo.tripode.item.LinkItem;
+import com.dadjo.tripode.item.TripodController;
+import com.dadjo.tripode.item.StandbyTripodSpawner;
 import com.dadjo.tripode.mech.MechEntity;
 import com.dadjo.tripode.mech.MechItem;
 import com.dadjo.tripode.net.EmergenceSignal;
@@ -98,6 +100,8 @@ public class Tripode {
     public static final DeferredItem<Item> ROBOT = ITEMS.register("robot", () -> new MechItem(new Properties()));
     public static final DeferredItem<Item> CARNET = ITEMS.register("carnet", () -> new CarnetItem(new Properties()));
     public static final DeferredItem<Item> FLASHLIGHT = ITEMS.register("lampe_torche", () -> new FlashlightItem(new Properties()));
+    public static final DeferredItem<Item> TRIPOD_CONTROLLER = ITEMS.register("tripod_controller", () -> new TripodController(new Properties()));
+    public static final DeferredItem<Item> STANDBY_SPAWNER = ITEMS.register("standby_tripod_spawner", () -> new StandbyTripodSpawner(new Properties()));
     public static final DeferredItem<Item> TERMINAL = ITEMS.register("terminal", () -> new LinkItem(new Properties()));
     public static final DeferredItem<Item> TURRET_ITEM = ITEMS.register("tourelle", () -> new TurretItem(new Properties()));
     public static final DeferredItem<Item> SHELL_ITEM = ITEMS.register("obus", () -> new Item(new Properties().stacksTo(16)));
@@ -197,6 +201,8 @@ public class Tripode {
             event.accept((ItemLike)CARNET.get());
             event.accept((ItemLike)FLASHLIGHT.get());
             event.accept((ItemLike)TERMINAL.get());
+            event.accept(TRIPOD_CONTROLLER.get());
+            event.accept(STANDBY_SPAWNER.get());
         }
 
         if (event.getTabKey() == CreativeModeTabs.COMBAT) {

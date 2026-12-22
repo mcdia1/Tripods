@@ -179,7 +179,7 @@ public final class Shield {
             by = p.getOwner();
         }
 
-        if (by instanceof Player pl && !pl.isSpectator() && by != t) {
+        if (t.autonomous() && by instanceof Player pl && !t.isOwner(pl) && !pl.isSpectator()) {
             Vec3 from = direct == null ? null : FIRED_FROM.get(direct);
             t.brain.shotAt(from != null ? from : pl.getEyePosition());
         }
@@ -228,8 +228,14 @@ public final class Shield {
                             Vec3 n = f.normal(l);
                             double speed = v.length();
                             shotBy(t, p, p.getOwner());
+                            // Reflected shots can reach ground long after this shield unloads.
+                            TripodSafety.inherit(t, p);
                             if (p instanceof ShellEntity shell) {
                                 shell.burstOn(sl, t, hit);
+                            } else if (t.standby()) {
+                                // Standby shields absorb the shot without returning fire.
+                                p.discard();
+                                strike(sl, t, hit, l, 1.0F);
                             } else if (!vanilla(p) && DICE.nextFloat() >= 0.25F) {
                                 impact(sl, t, p, hit.subtract(v.normalize().scale(0.3)), l);
                             } else if (!vanilla(p)

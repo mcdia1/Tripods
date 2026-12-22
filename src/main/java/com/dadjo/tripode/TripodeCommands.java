@@ -246,6 +246,7 @@ public final class TripodeCommands {
     }
 
     private static List<TripodEntity> tripods(ServerPlayer player) {
-        return player.serverLevel().getEntitiesOfClass(TripodEntity.class, player.getBoundingBox().inflate(512.0));
+        return player.serverLevel().getEntitiesOfClass(TripodEntity.class, player.getBoundingBox().inflate(512.0),
+            t -> !t.personal() || t.isOwner(player) && t.autonomous());
     }
 }

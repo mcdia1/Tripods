@@ -77,7 +77,7 @@ public class TripodPod extends Entity {
 
     public void launch(Vec3 from, Vec3 at, UUID owner, UUID target) {
         this.ownerId = owner;
-        this.targetId = target;
+        this.targetId = TripodSafety.protects(this, target) ? null : target;
         this.setPos(from.x, from.y, from.z);
         Vec3 dir = at.subtract(from).normalize();
         this.setDeltaMovement(dir.scale(6.0));
@@ -280,6 +280,8 @@ public class TripodPod extends Entity {
                     GroundShake.impact(this.position(), 2.0);
                 }
             }
+        } else if (!this.hatched && TripodSafety.recalled(this)) {
+            discard();
         } else if (this.landedFor >= 0) {
             this.opening(sl);
             this.selfDestruct(sl);
@@ -328,6 +330,8 @@ public class TripodPod extends Entity {
             double z = out.z + Math.sin(a) * 1.5;
             double y = TripodEntity.groundAt(sl, x, z, out.y + 3.0);
             Vec3 exit = new Vec3(x, Double.isNaN(y) ? out.y : y, z);
+            if (TripodSafety.protects(this, this.targetId)) this.targetId = null;
+            TripodSafety.inherit(this, c);
             c.send(this.ownerId, this.targetId, null);
             Vec3 axis = this.direction().normalize().scale(-1.0);
             Vec3 toward = this.targetId != null && sl.getPlayerByUUID(this.targetId) != null

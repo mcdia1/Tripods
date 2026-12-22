@@ -1,5 +1,7 @@
 package com.dadjo.tripode.crawler;
 
+import com.dadjo.tripode.entity.TripodSafety;
+
 import com.dadjo.tripode.entity.TripodEntity;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -134,6 +136,7 @@ final class CrawlerMind {
     }
 
     void tick(ServerPlayer target) {
+        if (TripodSafety.protects(mob, target.getUUID())) return;
         long now = this.mob.level().getGameTime();
         this.modeT++;
         if (this.attackIn > 0) {
@@ -291,7 +294,7 @@ final class CrawlerMind {
     private void chase(ServerPlayer t, Trails.Trail trail, Vec3 c, double dist, long now) {
         this.searchingFor = 0;
         this.searchFrom = this.knownAt;
-        if (t.getVehicle() instanceof LivingEntity mount) {
+        if (t.getVehicle() instanceof LivingEntity mount && !TripodSafety.protects(mob, mount.getUUID())) {
             Vec3 m = mount.position();
             double flat = Math.hypot(m.x - c.x, m.z - c.z);
             this.mob.crawler.moveTo(m.add(this.knownVelocity.scale(10.0)).add(0.0, 0.5, 0.0), 1.45, 0.5);
@@ -582,7 +585,7 @@ final class CrawlerMind {
 
             if (this.breakFor >= need) {
                 sl.destroyBlockProgress(this.mob.getId(), this.breaking, -1);
-                sl.destroyBlock(this.breaking, true, this.mob);
+                if (!TripodSafety.supports(mob, breaking)) sl.destroyBlock(this.breaking, true, this.mob);
                 this.blocksBroken++;
                 this.breaking = null;
             }

@@ -124,7 +124,7 @@ public final class Traces {
         return sank;
     }
 
-    static boolean fell(ServerLevel sl, BlockPos log, BlockState s, Vec3 way) {
+    static boolean fell(ServerLevel sl, BlockPos log, BlockState s, Vec3 way, TripodEntity source) {
         if (!s.is(BlockTags.LOGS)) {
             return false;
         } else {
@@ -148,6 +148,7 @@ public final class Traces {
                 BlockState below = sl.getBlockState(p.below());
                 if ((at.isAir() || at.canBeReplaced()) && below.isSolid()) {
                     BlockState lying = s.hasProperty(RotatedPillarBlock.AXIS) ? (BlockState)s.setValue(RotatedPillarBlock.AXIS, alongX ? Axis.X : Axis.Z) : s;
+                    if (TripodSafety.supports(source, p)) return false;
                     sl.setBlock(log, Blocks.AIR.defaultBlockState(), 3);
                     sl.setBlock(p, lying, 3);
                     return true;
@@ -170,6 +171,10 @@ public final class Traces {
     }
 
     public static void scorch(ServerLevel sl, Vec3 at, RandomSource r) {
+        scorch(sl, at, r, null);
+    }
+
+    static void scorch(ServerLevel sl, Vec3 at, RandomSource r, TripodEntity source) {
         int cx = (int)Math.floor(at.x);
         int cy = (int)Math.floor(at.y);
         int cz = (int)Math.floor(at.z);
@@ -193,7 +198,7 @@ public final class Traces {
                             t = d < 1.2 ? Blocks.SOUL_SOIL.defaultBlockState() : Blocks.COARSE_DIRT.defaultBlockState();
                         }
 
-                        if (t != null) {
+                        if (t != null && !TripodSafety.supports(source, top)) {
                             sl.setBlock(top, t, 3);
                         }
                     }

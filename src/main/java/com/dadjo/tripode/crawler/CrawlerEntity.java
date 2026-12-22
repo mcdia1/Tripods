@@ -1,5 +1,7 @@
 package com.dadjo.tripode.crawler;
 
+import com.dadjo.tripode.entity.TripodSafety;
+
 import com.dadjo.tripode.Tripode;
 import com.dadjo.tripode.vision.Vision;
 import com.mojang.logging.LogUtils;
@@ -182,7 +184,7 @@ public class CrawlerEntity extends Monster implements CrawlerRig.Host {
 
     public void send(UUID owner, UUID target, Vec3 startingGuess) {
         this.ownerId = owner;
-        this.targetId = target;
+        this.targetId = TripodSafety.protects(this, target) ? null : target;
         this.mind.guess(startingGuess);
     }
 
@@ -399,6 +401,11 @@ public class CrawlerEntity extends Monster implements CrawlerRig.Host {
 
     protected void customServerAiStep() {
         super.customServerAiStep();
+        if (TripodSafety.recalled(this)) {
+            this.capture.end();
+            this.leave();
+            return;
+        }
         if ((Integer)this.entityData.get(DATA_CLAMBER_AT) >= 0) {
             this.clamberStep();
         } else if ((Integer)this.entityData.get(DATA_BURROW_AT) >= 0) {
@@ -420,7 +427,7 @@ public class CrawlerEntity extends Monster implements CrawlerRig.Host {
     }
 
     private ServerPlayer target() {
-        if (!(this.targetId != null && this.level() instanceof ServerLevel sl)) {
+        if (this.targetId == null || TripodSafety.protects(this, targetId) || !(this.level() instanceof ServerLevel sl)) {
             return null;
         } else {
             return sl.getPlayerByUUID(this.targetId) instanceof ServerPlayer p && !p.isSpectator() && p.isAlive() && !Vision.seeing(p) ? p : null;

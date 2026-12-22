@@ -1,0 +1,22 @@
+{
+  "parent": "tripode:item/terminal",
+  "textures": {
+    "body": "minecraft:block/deepslate_tiles",
+    "trim": "minecraft:block/polished_blackstone",
+    "metal": "minecraft:block/iron_block",
+    "light": "minecraft:block/sea_lantern",
+    "signal": "minecraft:block/cyan_concrete",
+    "key": "minecraft:block/orange_concrete",
+    "particle": "#body"
+  },
+  "elements": [
+    {"from": [4, 1, 6.5], "to": [12, 13, 9.5], "faces": {"up": {"texture": "#body"}, "down": {"texture": "#body"}, "north": {"texture": "#body"}, "east": {"texture": "#body"}, "south": {"texture": "#body"}, "west": {"texture": "#body"}}},
+    {"from": [3.5, 2, 6.75], "to": [12.5, 11, 9.25], "faces": {"up": {"texture": "#trim"}, "down": {"texture": "#trim"}, "north": {"texture": "#trim"}, "east": {"texture": "#trim"}, "south": {"texture": "#trim"}, "west": {"texture": "#trim"}}},
+    {"from": [5, 13, 7], "to": [6, 15.5, 8], "faces": {"up": {"texture": "#metal"}, "down": {"texture": "#metal"}, "north": {"texture": "#metal"}, "east": {"texture": "#metal"}, "south": {"texture": "#metal"}, "west": {"texture": "#metal"}}},
+    {"from": [5, 7, 6], "to": [11, 12, 6.5], "faces": {"up": {"texture": "#signal"}, "down": {"texture": "#signal"}, "north": {"texture": "#signal"}, "east": {"texture": "#signal"}, "south": {"texture": "#signal"}, "west": {"texture": "#signal"}}},
+    {"from": [6, 8, 5.75], "to": [10, 11, 6], "faces": {"up": {"texture": "#light"}, "down": {"texture": "#light"}, "north": {"texture": "#light"}, "east": {"texture": "#light"}, "south": {"texture": "#light"}, "west": {"texture": "#light"}}},
+    {"from": [5, 3, 6], "to": [8, 5, 6.5], "faces": {"up": {"texture": "#metal"}, "down": {"texture": "#metal"}, "north": {"texture": "#metal"}, "east": {"texture": "#metal"}, "south": {"texture": "#metal"}, "west": {"texture": "#metal"}}},
+    {"from": [9, 3, 6], "to": [11, 5, 6.5], "faces": {"up": {"texture": "#key"}, "down": {"texture": "#key"}, "north": {"texture": "#key"}, "east": {"texture": "#key"}, "south": {"texture": "#key"}, "west": {"texture": "#key"}}},
+    {"from": [5, 8, 9.5], "to": [11, 10, 9.75], "faces": {"up": {"texture": "#signal"}, "down": {"texture": "#signal"}, "north": {"texture": "#signal"}, "east": {"texture": "#signal"}, "south": {"texture": "#signal"}, "west": {"texture": "#signal"}}}
+  ]
+}

@@ -149,6 +149,7 @@ public final class Harvest {
     }
 
     public void cageForTests(Entity e) {
+        if (!t.autonomous() || t.isOwner(e)) return;
         if (!this.caged.contains(e.getUUID())) {
             this.caged.add(e.getUUID());
         }
@@ -183,6 +184,8 @@ public final class Harvest {
     }
 
     void tick(ServerLevel sl) {
+        if (!t.autonomous()) return;
+        this.caged.removeIf(t::protects);
         long now = sl.getGameTime();
         Vec3 cg = this.cage();
 
@@ -218,7 +221,7 @@ public final class Harvest {
                         this.t.setHunt(k, -1, 0);
                         this.beaten[k] = false;
                     }
-                } else if (!(sl.getEntity(id) instanceof LivingEntity prey && prey.isAlive())) {
+                } else if (!(sl.getEntity(id) instanceof LivingEntity prey && !this.t.isOwner(prey) && prey.isAlive())) {
                     this.end(k, null);
                 } else if (this.caughtAt[k] == null) {
                     if (!(this.across(prey) > 30.0) && open(prey)) {
@@ -355,7 +358,7 @@ public final class Harvest {
             Vec3 mouth = this.mouth();
             if (s >= 6.5) {
                 this.endFeed();
-            } else if (e instanceof LivingEntity prey && prey.isAlive()) {
+            } else if (e instanceof LivingEntity prey && !this.t.isOwner(prey) && prey.isAlive()) {
                 if (s < 1.9) {
                     if (prey instanceof ServerPlayer p) {
                         Aloft.hold(p);
@@ -468,6 +471,7 @@ public final class Harvest {
     }
 
     private boolean takes(LivingEntity l) {
+        if (t.isOwner(l)) return false;
         if (l.isAlive() && !(l instanceof ArmorStand) && !(l instanceof EnderDragon) && !(l instanceof WitherBoss)) {
             if (l instanceof Player p && (p.isCreative() || p.isSpectator() || this.t.grabVictimId() == p.getId())) {
                 return false;
@@ -739,7 +743,9 @@ public final class Harvest {
             free(l);
         }
 
-        this.feeding = null;
+        endFeed();
+        mistUntil = -1L;
+        this.t.setMistAt(-100000);
         this.caged.clear();
 
         for (int k = 0; k < 4; k++) {
@@ -748,6 +754,8 @@ public final class Harvest {
             }
 
             this.caughtAt[k] = null;
+            this.beaten[k] = false;
+            this.t.setHunt(k, -1, 0);
         }
     }
 
@@ -773,7 +781,8 @@ public final class Harvest {
         this.caged.clear();
 
         for (Tag u : tag.getList("Caged", 11)) {
-            this.caged.add(NbtUtils.loadUUID(u));
+            UUID captive = NbtUtils.loadUUID(u);
+            if (t.autonomous() && !t.protects(captive)) this.caged.add(captive);
         }
     }
 }
