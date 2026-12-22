@@ -32,6 +32,9 @@ public final class PilotHud {
     private static int lifeCount;
     private static boolean canFire;
     private static PilotLids lids;
+    private static String systems = "", controls = "", actions = "", scan = "";
+    private static int[] units = new int[0];
+    private static Vec3 marked = Vec3.ZERO;
     private static final boolean[] inArc = new boolean[2];
 
     private PilotHud() {
@@ -42,6 +45,25 @@ public final class PilotHud {
         life.clear();
         lifeCount = 0;
         if (mc.level != null && mc.player != null) {
+            units = t.units();
+            marked = t.markPosition();
+            scan = t.markLabel().getString();
+            String on = tr("tripode.pilot.on"), off = tr("tripode.pilot.off");
+            String shield = t.shieldEnabled() ? on : off;
+            if (t.shieldDown()) shield = (t.shieldEnabled() ? "" : off + " ") + tr("tripode.pilot.recover")
+                + " " + (t.shieldDownFor() + 19) / 20 + "s";
+            systems = tr("key.tripode.lamps") + " " + (t.lampsOn() ? on : off) + "     "
+                + tr("key.tripode.shield") + " " + shield
+                + (t.heldId() >= 0 ? "     " + tr("tripode.pilot.held") : "");
+            var o = mc.options;
+            controls = Component.translatable("tripode.pilot.controls", o.keyUp.getTranslatedKeyMessage(),
+                o.keyLeft.getTranslatedKeyMessage(), o.keyRight.getTranslatedKeyMessage()).getString();
+            StringBuilder help = new StringBuilder();
+            for (var key : PilotClient.KEYS) {
+                if (!help.isEmpty()) help.append("    ");
+                help.append(key.getTranslatedKeyMessage().getString()).append(' ').append(tr(key.getName()));
+            }
+            actions = help.toString();
             double r = Math.toRadians(t.getYRot());
             Vec3 fwd = new Vec3(-Math.sin(r), 0.0, Math.cos(r));
             Vec3 left = new Vec3(fwd.z, 0.0, -fwd.x);
@@ -108,14 +130,32 @@ public final class PilotHud {
             hull(g, f, t, vw, vh, a);
             sense(g, f, vw, vh, a, time);
             heading(g, t, vw, a);
-            String controls = Component.translatable("tripode.pilot.controls", PilotClient.TURN_LEFT.getTranslatedKeyMessage(),
-                PilotClient.TURN_RIGHT.getTranslatedKeyMessage()).getString();
+            float look = mc.gameRenderer.getMainCamera().getYRot();
+            for (int id : units) {
+                if (id == 0) continue;
+                Entity unit = t.level().getEntity(id);
+                if (unit == null) continue;
+                int x = bearingX(unit.position().subtract(t.position()), look, vw);
+                g.centerText(f, "#" + id, x, 31, 0.65F, argb(0x72e7cc, a));
+            }
+            if (!scan.isEmpty()) {
+                int x = bearingX(marked.subtract(mc.gameRenderer.getMainCamera().getPosition()), look, vw);
+                g.centerText(f, "▼", x, 43, 0.75F, argb(EMBER, a));
+                g.centerText(f, scan, vw / 2, 104, 0.8F, argb(BONE, a));
+            }
+            g.centerText(f, systems, vw / 2, vh - 56, 0.78F, argb(EMBER, a));
+            g.centerText(f, actions, vw / 2, vh - 37, 0.68F, argb(BONE, a * 3 / 4));
             g.centerText(f, controls, vw / 2, vh - 22, 0.6F, argb(15916232, a / 2));
         }
 
         if (t.hurtTime > 0) {
             g.fill(0, 0, vw, vh, argb(14690332, t.hurtTime * 9));
         }
+    }
+
+    private static int bearingX(Vec3 delta, float yaw, int width) {
+        double angle = Mth.wrapDegrees(Math.toDegrees(Math.atan2(-delta.x, delta.z)) - yaw);
+        return width / 2 + (int)(Mth.clamp(angle, -50, 50) * 3.6);
     }
 
     private static String tr(String key) {

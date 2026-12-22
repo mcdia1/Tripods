@@ -37,8 +37,7 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void registerPilotKeys(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-        event.register(PilotClient.TURN_LEFT);
-        event.register(PilotClient.TURN_RIGHT);
+        for (var key : PilotClient.KEYS) event.register(key);
     }
 
     @SubscribeEvent

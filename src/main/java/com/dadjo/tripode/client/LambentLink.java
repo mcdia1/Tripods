@@ -104,7 +104,8 @@ final class LambentLink {
     private static void collect(LightFrame frame, boolean mine) {
         if (!TEST.equals("off")) {
             long now = System.nanoTime();
-            LambentLamps.OFFERS.values().removeIf(ox -> now - ox.at() > 150000000L || ox.holder().isRemoved());
+            LambentLamps.OFFERS.values().removeIf(ox -> now - ox.at() > 150000000L || ox.holder().isRemoved()
+                || ox.holder() instanceof TripodEntity machine && !machine.lampsOn());
             Vec3 eye = frame.eye();
             List<LambentLamps.Offer> list = new ArrayList<>();
 

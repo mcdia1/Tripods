@@ -128,7 +128,17 @@ public class TripodEntity extends Monster {
     public double orderedPace = 1.0;
     public boolean quiet;
     private static final EntityDataAccessor<Integer> DATA_PILOT = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
-    public static final double LINK_RANGE = 112.0;
+    private final PilotSystems systems = new PilotSystems(this);
+    private LivingEntity priority;
+    private long priorityUntil;
+    private static final EntityDataAccessor<Boolean> DATA_LAMPS = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_SHIELD = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_HELD = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Component> DATA_MARK = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.COMPONENT);
+    private static final EntityDataAccessor<Vector3f> DATA_MARK_AT = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Integer> DATA_UNIT_A = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_UNIT_B = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_UNIT_C = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
     private ServerPlayer pilot;
     private static final EntityDataAccessor<Integer> DATA_SESSION = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_LIFT = SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
@@ -303,8 +313,36 @@ public class TripodEntity extends Monster {
 
     public boolean autonomous() { return control.mode() == TripodControl.Mode.AUTONOMOUS; }
     public UUID ownerUUID() { return control.owner(); }
-    public boolean protects(UUID id) { return control.owns(id); }
-    public boolean isOwner(Entity entity) { return entity != null && protects(entity.getUUID()); }
+    public boolean protects(UUID id) { return TripodSafety.protects(this, id); }
+    public boolean isOwner(Entity entity) { return entity != null && control.owns(entity.getUUID()); }
+    public boolean friendly(Entity entity) { return TripodSafety.allied(this, entity); }
+
+    void prioritize(LivingEntity victim) {
+        if (priority != victim) {
+            heatRay.cancel();
+            brain.cancelProbe();
+            endScan();
+            route = null;
+            steerCheck = 0;
+        }
+        priority = victim;
+        priorityUntil = level().getGameTime() + 1200;
+    }
+
+    LivingEntity priority() { return priority; }
+
+    private void checkPriority(ServerLevel sl) {
+        if (priority == null) return;
+        ServerPlayer owner = ownerUUID() == null ? null : sl.getServer().getPlayerList().getPlayer(ownerUUID());
+        if (!autonomous() || !available(owner) || TripodLift.occupied(owner) || sl.getGameTime() >= priorityUntil
+            || priority.getPersistentData().hasUUID(PilotSystems.CARRIED)
+            || !TripodSafety.legal(this, priority) || sl.getEntity(priority.getUUID()) != priority) {
+            priority = null;
+            heatRay.cancel();
+            brain.forcedLook = null;
+            route = null;
+        }
+    }
 
     /** Only the dedicated spawner calls this, before insertion into the level. */
     public void initializeStandby() {
@@ -320,6 +358,35 @@ public class TripodEntity extends Monster {
         return personal() && !invader && isAlive() && !isRemoved() && !dying() && awake() && !deploying()
             && p != null && p.isAlive() && !p.isRemoved() && !p.isSpectator() && p.level() == level()
             && p.serverLevel().getEntity(getUUID()) == this && p.serverLevel().hasChunkAt(blockPosition());
+    }
+
+    public boolean lampsOn() { return entityData.get(DATA_LAMPS); }
+    public boolean shieldEnabled() { return entityData.get(DATA_SHIELD); }
+    public int heldId() { return entityData.get(DATA_HELD); }
+    public Component markLabel() { return entityData.get(DATA_MARK); }
+    public Vec3 markPosition() { return new Vec3(entityData.get(DATA_MARK_AT)); }
+    public int[] units() { return new int[]{entityData.get(DATA_UNIT_A), entityData.get(DATA_UNIT_B), entityData.get(DATA_UNIT_C)}; }
+
+    void setLamps(boolean on) {
+        entityData.set(DATA_LAMPS, on);
+        if (!on) {
+            lampAim = null;
+            entityData.set(DATA_SPOT, new Vector3f());
+        }
+    }
+
+    void setShieldEnabled(boolean on) { entityData.set(DATA_SHIELD, on); }
+    void setHeldId(int id) { entityData.set(DATA_HELD, id); }
+
+    void mark(Component label, Vec3 at) {
+        entityData.set(DATA_MARK, label);
+        entityData.set(DATA_MARK_AT, at.toVector3f());
+    }
+
+    void setUnits(int[] ids) {
+        entityData.set(DATA_UNIT_A, ids.length > 0 ? ids[0] : 0);
+        entityData.set(DATA_UNIT_B, ids.length > 1 ? ids[1] : 0);
+        entityData.set(DATA_UNIT_C, ids.length > 2 ? ids[2] : 0);
     }
 
     public int session() { return entityData.get(DATA_SESSION); }
@@ -346,7 +413,7 @@ public class TripodEntity extends Monster {
 
     private boolean belowHull(ServerPlayer p) {
         double dy = hullCenter().y - p.getEyeY();
-        return available(p) && pilot == null && linkDistance(p) <= 16.0 && dy >= 5.0 && dy <= LINK_RANGE;
+        return available(p) && pilot == null && TripodControl.below(linkDistance(p), dy);
     }
 
     private static boolean held(ServerPlayer p, ItemStack stack) {
@@ -402,6 +469,8 @@ public class TripodEntity extends Monster {
 
     private void resetActions() {
         order++;
+        systems.reset();
+        priority = null;
         direction = turn = 0;
         lastInput = sequence = 0;
         pilotLook = null;
@@ -450,6 +519,7 @@ public class TripodEntity extends Monster {
 
     public void acceptInput(ServerPlayer sender, PilotInput input) {
         if (!validPilot(sender) || input.machine() != getId() || input.session() != session()
+            || !PilotCommand.validAction(input.action(), input.unit())
             || input.sequence() <= sequence || sender.distanceToSqr(seat(sender)) > 36
             || !PilotCommand.legal(input.direction(), input.turn(), input.yaw(), input.pitch(), input.flags())) return;
         sequence = input.sequence();
@@ -463,6 +533,10 @@ public class TripodEntity extends Monster {
         direction = input.direction();
         turn = input.turn();
         pilotLook = Vec3.directionFromRotation(input.pitch(), Mth.wrapDegrees(input.yaw()));
+        if (input.action() != 0) {
+            systems.accept(sender.serverLevel(), input.action(), input.unit());
+            return;
+        }
         if ((flags & PilotCommand.HORN) != 0 && level().getGameTime() >= nextHornInput) {
             nextHornInput = level().getGameTime() + 20;
             sound();
@@ -509,7 +583,7 @@ public class TripodEntity extends Monster {
                     double best = 2304.0;
 
                     for (ServerPlayer p : ((ServerLevel)this.level()).players()) {
-                        if (p != this.pilot && !isOwner(p) && !p.isSpectator() && !p.isCreative() && p.isAlive() && !Vision.seeing(p)) {
+                        if (p != this.pilot && TripodSafety.enemy(this, p) && !p.isSpectator() && !p.isCreative() && p.isAlive() && !Vision.seeing(p)) {
                             double d = p.distanceToSqr(this.pilotPodAt);
                             if (d < best) {
                                 best = d;
@@ -544,14 +618,17 @@ public class TripodEntity extends Monster {
         return (Integer)this.entityData.get(DATA_SENT);
     }
 
+    Vec3 pilotEye() {
+        return searchlightEyeAim()[0].add(forward(getYRot()).scale(1.5));
+    }
+
+    BlockHitResult pilotHit() {
+        Vec3 eye = pilotEye();
+        return level().clip(new ClipContext(eye, eye.add(pilotLook.scale(260)), Block.COLLIDER, Fluid.NONE, this));
+    }
+
     public Vec3 pilotTarget() {
-        if (this.pilotLook == null) {
-            return null;
-        } else {
-            Vec3 eye = this.searchlightEyeAim()[0].add(forward(getYRot()).scale(1.5));
-            BlockHitResult hit = this.level().clip(new ClipContext(eye, eye.add(this.pilotLook.scale(260.0)), Block.COLLIDER, Fluid.NONE, this));
-            return hit.getLocation();
-        }
+        return pilotLook == null ? null : pilotHit().getLocation();
     }
 
     public TripodEntity(EntityType<? extends Monster> type, Level level) {
@@ -661,6 +738,7 @@ public class TripodEntity extends Monster {
                 }
             }
 
+            if (!lampsOn()) return;
             Vec3[] ea = this.searchlightEyeAim();
             double time = this.tickCount / 20.0 * this.brain.sweepRate + this.brain.sweepPhase * 10.0;
             Vec3 want = ea[1]
@@ -823,7 +901,7 @@ public class TripodEntity extends Monster {
     }
 
     public boolean exposed(ServerPlayer p) {
-        if (!autonomous() || isOwner(p)) return false;
+        if (!autonomous() || friendly(p)) return false;
         if (!p.isSpectator() && p.isAlive() && !p.isInvisible() && !Vision.seeing(p) && !this.harvest.holds(p)) {
             Vec3 at = p.getEyePosition();
             Vec3 from = this.scanFrom();
@@ -856,7 +934,7 @@ public class TripodEntity extends Monster {
     }
 
     public void scan(ServerPlayer p) {
-        if (!autonomous() || isOwner(p)) return;
+        if (!autonomous() || friendly(p)) return;
         this.entityData.set(DATA_SCAN_ID, p.getId());
         this.entityData.set(DATA_SCAN_AT, (int)this.level().getGameTime());
         this.nextScanAt = this.tickCount + 2400;
@@ -872,7 +950,7 @@ public class TripodEntity extends Monster {
         int id = this.scanId();
         if (id >= 0) {
             long t = sl.getGameTime() - ((Integer)this.entityData.get(DATA_SCAN_AT)).intValue();
-            if (sl.getEntity(id) instanceof ServerPlayer p && !isOwner(p) && !this.dying() && this.pilot == null && (t >= 120L || this.exposed(p))) {
+            if (sl.getEntity(id) instanceof ServerPlayer p && !friendly(p) && !this.dying() && this.pilot == null && (t >= 120L || this.exposed(p))) {
                 if (t == 120L) {
                     this.scansDone++;
                     this.playSound((SoundEvent)Tripode.TRACKER.get(), 6.0F, 0.7F);
@@ -1077,7 +1155,7 @@ public class TripodEntity extends Monster {
             this.awake(),
             (Integer)this.entityData.get(DATA_AWAKE_AT),
             this.alarmed(),
-            this.deploying()
+            this.deploying(), lampsOn(), shieldEnabled()
         );
     }
 
@@ -1111,6 +1189,8 @@ public class TripodEntity extends Monster {
         this.entityData.set(DATA_AWAKE_AT, p.awakeAt());
         this.entityData.set(DATA_ALARM, p.alarm());
         this.entityData.set(DATA_DEPLOYING, p.deploying());
+        setLamps(p.lamps());
+        setShieldEnabled(p.shield());
     }
 
     public int grabVictimId() {
@@ -1331,7 +1411,7 @@ public class TripodEntity extends Monster {
     }
 
     public void startGrab(ServerPlayer victim) {
-        if (!autonomous() || isOwner(victim)) return;
+        if (!autonomous() || friendly(victim)) return;
         if (this.grabVictimId() < 0) {
             this.entityData.set(DATA_GRAB_AT, (int)this.level().getGameTime());
             this.entityData.set(DATA_GRAB, victim.getId());
@@ -1346,7 +1426,7 @@ public class TripodEntity extends Monster {
     private void grabTick() {
         int id = this.grabVictimId();
         if (id >= 0 && this.level() instanceof ServerLevel sl) {
-            if (sl.getEntity(id) instanceof ServerPlayer v && !isOwner(v) && v.isAlive()) {
+            if (sl.getEntity(id) instanceof ServerPlayer v && !friendly(v) && v.isAlive()) {
                 int ticks = (int)(sl.getGameTime() - ((Integer)this.entityData.get(DATA_GRAB_AT)).intValue());
                 Aloft.hold(v);
                 if (ticks == 80) {
@@ -1430,6 +1510,14 @@ public class TripodEntity extends Monster {
         builder.define(DATA_GRAB_AT, 0);
         builder.define(DATA_PILOT, -1);
         builder.define(DATA_SESSION, 0);
+        builder.define(DATA_LAMPS, true);
+        builder.define(DATA_SHIELD, true);
+        builder.define(DATA_HELD, -1);
+        builder.define(DATA_MARK, Component.empty());
+        builder.define(DATA_MARK_AT, new Vector3f());
+        builder.define(DATA_UNIT_A, 0);
+        builder.define(DATA_UNIT_B, 0);
+        builder.define(DATA_UNIT_C, 0);
         builder.define(DATA_SHARED_READY, 0);
         builder.define(DATA_LEFT_READY, 0);
         builder.define(DATA_RIGHT_READY, 0);
@@ -1559,7 +1647,8 @@ public class TripodEntity extends Monster {
     }
 
     boolean stomp(Vec3 at) {
-        if (!autonomous()) return false;
+        if (!autonomous() && (!validPilot(pilot) || pilotPodT >= 0 || liftPhase() != 0 || stomping
+            || !systems.safeStomp(at))) return false;
         if (this.swing < 0 && this.raised < 0 && !this.deploying() && this.level() instanceof ServerLevel sl) {
             int var9 = -1;
             double bestD = Double.MAX_VALUE;
@@ -1605,7 +1694,7 @@ public class TripodEntity extends Monster {
         sl.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 3.0, at.z, 60, 3.0, 3.0, 3.0, 0.05);
 
         for (LivingEntity v : sl.getEntitiesOfClass(
-            LivingEntity.class, new AABB(at, at).inflate(8.0, 6.0, 8.0), vx -> vx != this && !isOwner(vx) && !(vx instanceof ProbeEntity) && !brought(vx)
+            LivingEntity.class, new AABB(at, at).inflate(8.0, 6.0, 8.0), vx -> vx != this && !friendly(vx) && !(vx instanceof ProbeEntity) && !brought(vx)
         )) {
             double d = Math.hypot(v.getX() - at.x, v.getZ() - at.z);
             if (!(d > 8.0)) {
@@ -1754,6 +1843,10 @@ public class TripodEntity extends Monster {
             }
 
             this.lift.tick();
+            if (level() instanceof ServerLevel server) {
+                checkPriority(server);
+                if (pilot != null) systems.tick(server);
+            }
             if (this.tickCount % 4 == 0 && this.level() instanceof ServerLevel sl) {
                 FarTripod far = null;
 
@@ -1806,7 +1899,7 @@ public class TripodEntity extends Monster {
                 if (autonomous()) this.grabTick();
                 if (this.awake() && !this.deploying && this.level() instanceof ServerLevel sl) {
                     this.harvest.tick(sl);
-                    if (autonomous()) this.scanTick(sl);
+                    if (autonomous() && priority == null) this.scanTick(sl);
                 }
             }
         }
@@ -1853,6 +1946,20 @@ public class TripodEntity extends Monster {
         Vec3 to = this.orderedSpot;
         double stop = 5.0;
         double pace = this.orderedPace;
+        if (priority != null) {
+            brain.forcedLook = priority.getBoundingBox().getCenter();
+            entityData.set(DATA_ALARM, true);
+            double distance = linkDistance(priority);
+            // Approach out-of-range targets. Inside range, face the target without walking across the threshold.
+            boolean visible = distance <= 230 && harvest.visible(priority);
+            if (TripodControl.close(distance) && visible) {
+                stopDriving();
+                setDeltaMovement(Vec3.ZERO);
+            } else {
+                moveToward(here, priority.position(), visible ? 210 : 10, 1);
+            }
+            return;
+        }
         if (autonomous()) this.brain.stompTick();
         if (this.pilot != null) {
             drive(here);
@@ -1895,8 +2002,11 @@ public class TripodEntity extends Monster {
                 pilotPodAt = null;
             }
             heatRay.stopManual();
+            if (tickCount - lastInput == PilotCommand.TIMEOUT + 1) systems.reset();
         }
-        if (pilotPodT >= 0) {
+        if (stomping) {
+            stopDriving();
+        } else if (pilotPodT >= 0) {
             pilotPodTick();
             stopDriving();
         } else {
@@ -2251,7 +2361,7 @@ public class TripodEntity extends Monster {
 
     private void legsAndBlocks() {
         if (this.tickCount % 2 == 0) {
-            if (this.swing >= 0) {
+            if (this.swing >= 0 && !(stomping && pilot != null)) {
                 Vec3 foot = this.swingFoot();
                 Vec3 hip = this.hipWorld(this.swing);
                 Vec3 out = LegSolver.outward(this.hullCenter(), foot);
@@ -2405,6 +2515,15 @@ public class TripodEntity extends Monster {
     }
 
     private void land(int leg) {
+        if (stomping && pilot != null && (!validPilot(pilot) || !systems.safeStomp(target[leg])
+            || hipWorld(leg).distanceTo(target[leg]) > 103.1)) {
+            target[leg] = planted[leg];
+            sync(leg);
+            stomping = false;
+            swing = -1;
+            entityData.set(DATA_SWING, (byte)-1);
+            return;
+        }
         this.planted[leg] = this.target[leg];
         this.swing = -1;
         this.steps++;
@@ -2430,7 +2549,7 @@ public class TripodEntity extends Monster {
 
             sl.sendParticles(ParticleTypes.POOF, at.x, at.y + 0.5, at.z, 50, 5.0, 0.5, 5.0, 0.1);
             if (!wasStomp) {
-                for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(6.5, 4.0, 6.5), ex -> ex != this && !isOwner(ex) && !brought(ex))) {
+                for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(6.5, 4.0, 6.5), ex -> ex != this && !friendly(ex) && !brought(ex))) {
                     e.hurt(this.damageSources().mobAttack(this), (float)this.getAttributeValue(Attributes.ATTACK_DAMAGE));
                     e.knockback(1.2, e.getX() - at.x, e.getZ() - at.z);
                 }
@@ -2598,6 +2717,8 @@ public class TripodEntity extends Monster {
         tag.putBoolean("Invader", !personal() && this.invader);
         if (personal()) {
             tag.putBoolean("PersonalTripod", true);
+            tag.putBoolean("LampsOff", !lampsOn());
+            tag.putBoolean("ShieldOff", !shieldEnabled());
             tag.putString("TripodMode", control.mode().name());
             tag.putLong("TripodOrder", order);
             if (ownerUUID() != null) tag.putUUID("OwnerUUID", ownerUUID());
@@ -2644,6 +2765,8 @@ public class TripodEntity extends Monster {
         control = new TripodControl(tag.getBoolean("PersonalTripod"),
             tag.hasUUID("OwnerUUID") ? tag.getUUID("OwnerUUID") : null, tag.getString("TripodMode"));
         order = tag.getLong("TripodOrder");
+        setLamps(!personal() || !tag.getBoolean("LampsOff"));
+        setShieldEnabled(!personal() || !tag.getBoolean("ShieldOff"));
         this.invader = !personal() && tag.getBoolean("Invader");
         if (personal() && tag.contains("LegZ2")) {
             for (int i = 0; i < 3; i++) {

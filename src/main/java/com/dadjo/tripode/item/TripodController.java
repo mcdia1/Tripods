@@ -1,5 +1,6 @@
 package com.dadjo.tripode.item;
 
+import com.dadjo.tripode.Tripode;
 import com.dadjo.tripode.entity.TripodEntity;
 import java.util.List;
 import java.util.UUID;
@@ -17,7 +18,7 @@ public final class TripodController extends LinkItem {
     }
 
     public static UUID selected(ItemStack stack) {
-        if (!(stack.getItem() instanceof TripodController)) return null;
+        if (!(stack.getItem() instanceof LinkItem)) return null;
         var data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         return data.hasUUID(TARGET) ? data.getUUID(TARGET) : null;
     }
@@ -46,8 +47,8 @@ public final class TripodController extends LinkItem {
             return;
         }
 
-        List<TripodEntity> candidates = level.getEntitiesOfClass(TripodEntity.class,
-            player.getBoundingBox().inflate(18, 120, 18), t -> t.underHull(player));
+        // No hit on the elevated entity or its parts is necessary.
+        List<? extends TripodEntity> candidates = level.getEntities(Tripode.TRIPOD.get(), t -> t.underHull(player));
         if (candidates.isEmpty()) {
             tell(player, "missing");
             return;
@@ -56,16 +57,22 @@ public final class TripodController extends LinkItem {
             : candidates.stream().filter(machine -> machine.getUUID().equals(id)).findFirst().orElse(null);
         if (t == null) {
             tell(player, "ambiguous");
-        } else if (controller && (!t.getUUID().equals(id) || !t.isOwner(player) || !t.standby())) {
+        } else if (controller && (!t.isOwner(player) || !t.standby())) {
             tell(player, t.select(player, stack, false));
-        } else if (t.lift.reserve(player, stack)) {
-            tell(player, "boarding");
+        } else if (t.isOwner(player) && t.standby()) {
+            // The owner can board with a fresh controller in one use under an unambiguous hull.
+            if (!t.getUUID().equals(id)) select(stack, t.getUUID());
+            tell(player, t.lift.reserve(player, stack) ? "boarding" : "obstructed");
         } else {
-            tell(player, t.isOwner(player) && t.standby() ? "obstructed" : "denied");
+            tell(player, "denied");
         }
     }
 
     public static void select(ItemStack stack, UUID machine) {
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putUUID(TARGET, machine));
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
+            tag.putUUID(TARGET, machine);
+            tag.remove("LinkOwner");
+            tag.remove("LinkDistance");
+        });
     }
 }

@@ -49,6 +49,10 @@ public final class ShieldRenderer {
     }
 
     public static void draw(TripodEntity e, TripodRig r, PoseStack ps, MultiBufferSource buffers, Vec3 o, float pt) {
+        if (!e.shieldEnabled()) {
+            STATES.remove(e);
+            return;
+        }
         ShieldRenderer.State st = STATES.computeIfAbsent(e, k -> new ShieldRenderer.State());
         double now = ((float)e.level().getGameTime() + pt) / 20.0;
         int hits = e.shieldHits();

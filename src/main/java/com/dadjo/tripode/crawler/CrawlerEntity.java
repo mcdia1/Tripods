@@ -1,6 +1,8 @@
 package com.dadjo.tripode.crawler;
 
 import com.dadjo.tripode.entity.TripodSafety;
+import com.dadjo.tripode.entity.TripodEntity;
+import com.dadjo.tripode.net.PilotCommand;
 
 import com.dadjo.tripode.Tripode;
 import com.dadjo.tripode.vision.Vision;
@@ -51,6 +53,10 @@ public class CrawlerEntity extends Monster implements CrawlerRig.Host {
     public final SurfaceCrawler crawler = new SurfaceCrawler(this);
     public UUID ownerId;
     private UUID targetId;
+    private byte command;
+    private UUID focus;
+    private Vec3 post;
+    private long strikeAt;
     final CrawlerMind mind = new CrawlerMind(this);
     final Capture capture = new Capture(this);
     private int captiveSeenAt;
@@ -413,7 +419,9 @@ public class CrawlerEntity extends Monster implements CrawlerRig.Host {
                 this.burrowStep(sl);
             }
         } else {
-            if (this.leaveIn > 0) {
+            if (command != PilotCommand.NONE) {
+                executeOrder((ServerLevel)level());
+            } else if (this.leaveIn > 0) {
                 this.crawler.stop();
                 if (--this.leaveIn == 0) {
                     this.leave();
@@ -423,6 +431,69 @@ public class CrawlerEntity extends Monster implements CrawlerRig.Host {
             }
 
             this.crawler.tick();
+        }
+    }
+
+    public boolean issue(TripodEntity machine, byte next, LivingEntity target) {
+        if (!TripodSafety.belongs(machine, this) || !machine.validPilot(machine.pilot())
+            || next < PilotCommand.FOLLOW || next > PilotCommand.RECALL
+            || next == PilotCommand.FOCUS && !TripodSafety.enemy(this, target)) return false;
+        capture.end();
+        targetId = null;
+        setTarget(null);
+        setLastHurtByMob(null);
+        leaveIn = noTarget = 0;
+        crawler.stop();
+        command = next;
+        focus = next == PilotCommand.FOCUS ? target.getUUID() : null;
+        post = next == PilotCommand.GUARD ? position() : null;
+        return true;
+    }
+
+    private void executeOrder(ServerLevel sl) {
+        if (ownerId == null || !(sl.getEntity(ownerId) instanceof TripodEntity parent)
+            || !TripodSafety.belongs(parent, this) || !parent.validPilot(parent.pilot())) {
+            crawler.stop();
+            return;
+        }
+        if (command == PilotCommand.FOLLOW || command == PilotCommand.RECALL) {
+            boolean recall = command == PilotCommand.RECALL;
+            if (parent.linkDistance(this) > (recall ? 9 : 17)) {
+                crawler.moveTo(new Vec3(parent.getX(), getY() + 0.5, parent.getZ()), 1.25, 3);
+            } else if (recall) delivered();
+            else crawler.stop();
+            return;
+        }
+        if (command == PilotCommand.GUARD && post != null) {
+            if (distanceToSqr(post) > 144) {
+                crawler.moveTo(post, 1, 1);
+                return;
+            }
+            if (tickCount % 10 == 0) {
+                var nearby = sl.getEntitiesOfClass(LivingEntity.class, new AABB(post, post).inflate(10),
+                    v -> TripodSafety.enemy(this, v) && hasLineOfSight(v));
+                focus = nearby.stream().min(java.util.Comparator.comparingDouble(v -> distanceToSqr(v)))
+                    .map(LivingEntity::getUUID).orElse(null);
+            }
+        }
+        if (focus != null && sl.getEntity(focus) instanceof LivingEntity victim && TripodSafety.enemy(this, victim)
+            && (post == null || victim.distanceToSqr(post) <= 100)) {
+            Vec3 center = crawler.center();
+            getLookControl().setLookAt(victim, 60, 60);
+            if (victim.getBoundingBox().distanceToSqr(center) < 9 && CrawlerMind.reaches(this, victim, center)) {
+                crawler.stop();
+                if (sl.getGameTime() >= strikeAt) {
+                    doHurtTarget(victim);
+                    strikeAt = sl.getGameTime() + 20;
+                }
+            } else {
+                crawler.moveTo(victim.position().add(0, 0.5, 0), 1.35, 0.6);
+            }
+        } else {
+            focus = null;
+            if (command == PilotCommand.FOCUS) command = PilotCommand.CEASE;
+            if (post != null && distanceToSqr(post) > 4) crawler.moveTo(post, 1, 1);
+            else crawler.stop();
         }
     }
 
@@ -439,6 +510,7 @@ public class CrawlerEntity extends Monster implements CrawlerRig.Host {
         if (this.age >= 30) {
             ServerPlayer t = this.target();
             if (t == null) {
+                if (capture.active()) capture.end();
                 this.crawler.stop();
                 if (++this.noTarget > 300) {
                     this.leave();
@@ -519,6 +591,13 @@ public class CrawlerEntity extends Monster implements CrawlerRig.Host {
 
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putByte("PilotCommand", command);
+        if (focus != null) tag.putUUID("PilotFocus", focus);
+        if (post != null) {
+            tag.putDouble("PostX", post.x);
+            tag.putDouble("PostY", post.y);
+            tag.putDouble("PostZ", post.z);
+        }
         if (this.ownerId != null) {
             tag.putUUID("Owner", this.ownerId);
         }
@@ -530,6 +609,9 @@ public class CrawlerEntity extends Monster implements CrawlerRig.Host {
 
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        command = tag.getByte("PilotCommand");
+        if (tag.hasUUID("PilotFocus")) focus = tag.getUUID("PilotFocus");
+        if (tag.contains("PostX")) post = new Vec3(tag.getDouble("PostX"), tag.getDouble("PostY"), tag.getDouble("PostZ"));
         if (tag.hasUUID("Owner")) {
             this.ownerId = tag.getUUID("Owner");
         }

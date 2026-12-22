@@ -17,6 +17,9 @@ public final class PilotCheck {
             boolean w = (keys & 1) != 0, s = (keys & 2) != 0;
             boolean a = (keys & 4) != 0, d = (keys & 8) != 0;
             byte chosen = direction((w ? 1 : 0) - (s ? 1 : 0), (a ? 1 : 0) - (d ? 1 : 0));
+            byte turning = turn((w ? 1 : 0) - (s ? 1 : 0), (a ? 1 : 0) - (d ? 1 : 0));
+            check(turning == (w && !s && a != d ? (a ? -1 : 1) : 0));
+            check(legal(chosen, turning, 0, 0, (byte)0));
             check(chosen == (w != s ? (w ? FORWARD : BACK) : a != d ? (a ? LEFT : RIGHT) : STOP));
         }
         check(direction(1, 1) == FORWARD && direction(0, 1) == LEFT && direction(0, 0) == STOP);
@@ -24,7 +27,11 @@ public final class PilotCheck {
         check(LEFT_ARM == 1 && RIGHT_ARM == 0);
         for (int i = -128; i <= 127; i++) {
             check(legal((byte)i, (byte)0, 0, 0, FIRE) == (i >= STOP && i <= RIGHT));
-            check(legal(LEFT, (byte)i, 90, 90, RIGHT_FIRE) == (Math.abs(i) <= 1));
+            check(legal(FORWARD, (byte)i, 90, 90, RIGHT_FIRE) == (Math.abs(i) <= 1));
+            check(legal(LEFT, (byte)i, 90, 90, RIGHT_FIRE) == (i == 0));
+            check(validAction((byte)i, 0) == (i >= NONE && i <= RECALL));
+            check(validAction((byte)i, 123) == (i >= FOLLOW && i <= RECALL));
+            check(!validAction((byte)i, -1));
         }
         check(!legal(STOP, (byte)0, Float.NaN, 0, FIRE));
         check(!legal(STOP, (byte)0, 0, Float.POSITIVE_INFINITY, FIRE));
@@ -33,7 +40,7 @@ public final class PilotCheck {
         check(!legal(STOP, (byte)0, 0, 0, (byte)(RIGHT_FIRE | CAPSULE)));
         check(!legal(STOP, (byte)0, 0, 0, (byte)32));
         check(legal(STOP, (byte)0, 0, 0, (byte)(FIRE | CAPSULE)));
-        check(legal(RIGHT, (byte)1, 360, 12, (byte)(HORN | LET_GO)));
+        check(!legal(RIGHT, (byte)1, 360, 12, (byte)(HORN | LET_GO)));
 
         for (int yaw = -180; yaw <= 180; yaw++) {
             double x = Math.cos(Math.toRadians(yaw)), z = Math.sin(Math.toRadians(yaw));
@@ -57,6 +64,9 @@ public final class PilotCheck {
             double u = PilotCommand.smooth(i / 84.0);
             check(u > last && u - last < 0.018);
             check(Math.abs(u + PilotCommand.smooth(1 - i / 84.0) - 1) < 1e-9);
+            double outward = lateral(u, true), inward = lateral(1 - u, false);
+            check(outward >= 0 && outward <= 1 && Math.abs(outward + inward - 1) < 1e-9);
+            if (u <= 0.25) check(outward == 0 && inward == 1);
             last = u;
         }
         check(last == 1);

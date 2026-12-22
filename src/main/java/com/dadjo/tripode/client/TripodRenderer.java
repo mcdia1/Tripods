@@ -483,6 +483,7 @@ public class TripodRenderer extends EntityRenderer<TripodEntity> {
     }
 
     static boolean litNow(TripodEntity e, float pt) {
+        if (!e.lampsOn()) return false;
         boolean lit = e.awake();
         if (!ALIEN
             || !lit

@@ -62,6 +62,22 @@ public final class TripodControlCheck {
         check(TripodControl.inRange(0, 64, 64, 160));
         check(!TripodControl.inRange(0, 225, 64, 160));
         check(!TripodControl.inRange(50, 20, 64, 160));
+        UUID tripod = new UUID(3, 7), other = new UUID(4, 7);
+        check(TripodControl.below(0, 96) && TripodControl.below(16, 160));
+        check(!TripodControl.below(16.01, 90) && !TripodControl.below(0, 161));
+        check(!TripodControl.below(0, 4) && !TripodControl.below(0, -80));
+        check(TripodControl.close(0) && TripodControl.close(119.99) && TripodControl.close(120));
+        check(!TripodControl.close(Math.nextUp(120.0)) && !TripodControl.close(250));
+        check(TripodControl.sameSide(a, a, false, true));
+        check(!TripodControl.sameSide(a, b, false, true));
+        check(TripodControl.sameSide(a, b, true, true));
+        check(TripodControl.sameSide(a, b, false, false));
+        check(!TripodControl.sameSide(a, null, false, false));
+        check(!TripodControl.sameSide(null, null, true, false));
+        check(TripodControl.commands(tripod, a, tripod, a));
+        check(!TripodControl.commands(tripod, a, other, a));
+        check(!TripodControl.commands(tripod, a, tripod, b));
+        check(!TripodControl.commands(tripod, null, tripod, null));
         System.out.println("TripodControl checks passed: " + checks);
     }
 }

@@ -153,10 +153,32 @@ public final class HeatRay {
                 Vec3 left = new Vec3(fwd.z, 0.0, -fwd.x);
                 Vec3 up = new Vec3(0.0, 1.0, 0.0);
 
+                LivingEntity priority = e.priority();
+                if (priority != null && (TripodControl.close(e.linkDistance(priority)) || !TripodSafety.legal(e, priority))) {
+                    if (target[0] >= 0 || target[1] >= 0) cancel();
+                    return;
+                }
                 for (int arm = 0; arm < 2; arm++) {
                     long t = now - this.start[arm];
                     Vec3 sh = shoulder(hull, fwd, left, up, arm);
                     if (t >= 170L) {
+                        if (priority != null) {
+                            Vec3 center = middle(priority);
+                            if (now >= next[arm] && now - start[1 - arm] >= RayLimits.SHARED
+                                && sh.distanceToSqr(center) <= 290 * 290 && inFront(sh, fwd, center)
+                                && sl.clip(new ClipContext(sh, center, Block.COLLIDER, Fluid.NONE, e)).getType() == Type.MISS) {
+                                start[arm] = now;
+                                manual[arm] = false;
+                                atMob[arm] = true;
+                                target[arm] = priority.getId();
+                                miss[arm] = Vec3.ZERO;
+                                aim[arm] = center;
+                                side[arm] = null;
+                                e.setRay(arm, (int)now, center);
+                                chargeSound(sl, sh);
+                            }
+                            continue;
+                        }
                         Vec3 burn = forced ? null : this.e.brain.burnAt();
                         boolean mobs = !this.hostile() && burn == null && this.e.brain.mayBurnMobs();
                         if (this.e.autonomous() && this.e.pilot() == null
@@ -202,7 +224,11 @@ public final class HeatRay {
                         }
                     } else {
                         Entity preyx = sl.getEntity(this.target[arm]);
-                        boolean there = preyx instanceof LivingEntity l && !e.isOwner(l) && l.isAlive();
+                        if (preyx != null && e.friendly(preyx) || priority != null && preyx != priority) {
+                            cancel();
+                            return;
+                        }
+                        boolean there = preyx instanceof LivingEntity l && !e.friendly(l) && l.isAlive();
                         if (t < 40L) {
                             if (beatsAt(t)) {
                                 sl.playSound(
@@ -254,12 +280,12 @@ public final class HeatRay {
                                 this.fire(sl, sh, this.aim[arm], (int)t, 260.0);
                             } else {
                                 if (there && inFront(sh, fwd, middle((LivingEntity)preyx), this.atMob[arm] ? MOB_DOWN : FRONT_DOWN)) {
-                                    this.base[arm] = this.base[arm].lerp(middle((LivingEntity)preyx).add(this.miss[arm]), 0.015);
+                                    this.base[arm] = this.base[arm].lerp(middle((LivingEntity)preyx).add(this.miss[arm]), priority == null ? 0.015 : 0.35);
                                 }
 
                                 this.aim[arm] = this.base[arm].add(this.side[arm].scale(11.0 * (2.0 * u - 1.0))).add(0.0, Math.sin(u * 9.0) * 1.2, 0.0);
                                 this.e.setRay(arm, (int)this.start[arm], this.aim[arm]);
-                                this.fire(sl, sh, this.aim[arm], (int)t, 154.0);
+                                this.fire(sl, sh, this.aim[arm], (int)t, priority == null ? 154.0 : 300.0);
                             }
                         } else if (t == 169L) {
                             if (this.manual[arm]) {
@@ -452,7 +478,8 @@ public final class HeatRay {
     }
 
     private boolean fair(LivingEntity l) {
-        if (e.isOwner(l)) return false;
+        if (e.friendly(l) || e.personal() && !TripodSafety.legal(e, l)) return false;
+        if (l == e.priority()) return true;
         return l.isAlive()
                 && !(l instanceof TripodEntity)
                 && !(l instanceof CrawlerEntity)
@@ -467,7 +494,7 @@ public final class HeatRay {
         Vec3 em = emitter(sh, at);
         Vec3 dir = at.subtract(e.pilot() == null ? em : sh).normalize();
         Vec3 far = em.add(dir.scale(reach));
-        if (e.pilot() != null && sl.clip(new ClipContext(sh, em, Block.COLLIDER, Fluid.NONE, e)).getType() == Type.BLOCK) {
+        if ((e.pilot() != null || e.priority() != null) && sl.clip(new ClipContext(sh, em, Block.COLLIDER, Fluid.NONE, e)).getType() == Type.BLOCK) {
             em = sh;
         }
         BlockHitResult hit = sl.clip(new ClipContext(em, far, Block.COLLIDER, Fluid.NONE, this.e));

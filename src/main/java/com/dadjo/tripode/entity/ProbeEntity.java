@@ -621,7 +621,7 @@ public class ProbeEntity extends Mob {
 
     private void listen(ServerLevel sl, TripodEntity owner) {
         for (ServerPlayer p : sl.players()) {
-            if (owner.isOwner(p)) continue;
+            if (owner.friendly(p)) continue;
             if (!p.isSpectator() && p.isAlive() && !Vision.seeing(p)) {
                 Vec3 was = this.heardAt.put(p.getUUID(), p.position());
                 if (was != null
@@ -648,7 +648,7 @@ public class ProbeEntity extends Mob {
 
     private void watch(ServerLevel sl, TripodEntity owner) {
         for (ServerPlayer p : sl.players()) {
-            if (owner.isOwner(p)) continue;
+            if (owner.friendly(p)) continue;
             if (this.sees(sl, p)) {
                 this.seen = p;
                 this.entityData.set(DATA_ALERT, true);
@@ -695,7 +695,7 @@ public class ProbeEntity extends Mob {
             if (hurt
                 && this.level() instanceof ServerLevel sl
                 && source.getEntity() instanceof ServerPlayer p
-                && sl.getEntity(this.ownerId()) instanceof TripodEntity t && t.autonomous() && !t.isOwner(p)) {
+                && sl.getEntity(this.ownerId()) instanceof TripodEntity t && t.autonomous() && !t.friendly(p)) {
                 this.entityData.set(DATA_ALERT, true);
                 t.brain.probeFound(p);
             }

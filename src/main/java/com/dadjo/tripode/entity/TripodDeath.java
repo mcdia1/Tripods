@@ -166,7 +166,7 @@ public final class TripodDeath {
 
         double reach = 5.0 * power;
 
-        for (LivingEntity v : sl.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(reach), vx -> !(vx instanceof TripodEntity) && !t.isOwner(vx))) {
+        for (LivingEntity v : sl.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(reach), vx -> !(vx instanceof TripodEntity) && !t.friendly(vx))) {
             double d = v.position().distanceTo(at);
             if (!(d > reach)) {
                 float hurt = (float)(12.0 * power * (1.0 - d / reach));
@@ -211,7 +211,7 @@ public final class TripodDeath {
     private static void landed(ServerLevel sl, TripodEntity t, Vec3 c) {
         double ground = c.y - 9.0;
 
-        for (LivingEntity v : sl.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(22.0, 14.0, 22.0), vx -> !(vx instanceof TripodEntity) && !t.isOwner(vx))) {
+        for (LivingEntity v : sl.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(22.0, 14.0, 22.0), vx -> !(vx instanceof TripodEntity) && !t.friendly(vx))) {
             double d = Math.hypot(v.getX() - c.x, v.getZ() - c.z);
             if (d < 13.0) {
                 v.hurt(sl.damageSources().fallingBlock(t), 60.0F);

@@ -66,7 +66,7 @@ final class Capture {
                 && this.mob.level() instanceof ServerLevel sl
                 && sl.getEntity(this.mob.ownerId) instanceof TripodEntity t
                 && t.isAlive()
-                && !t.dying() && t.autonomous() && !t.isOwner(victim)
+                && !t.dying() && t.autonomous() && !t.friendly(victim)
             ? t
             : null;
     }

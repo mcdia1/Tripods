@@ -24,7 +24,9 @@ public record FarTripod(
     boolean awake,
     int awakeAt,
     boolean alarm,
-    boolean deploying
+    boolean deploying,
+    boolean lamps,
+    boolean shield
 ) implements CustomPacketPayload {
     public static final double RANGE = 640.0;
     public static final int EVERY = 4;
@@ -57,6 +59,8 @@ public record FarTripod(
         b.writeInt(p.awakeAt);
         b.writeBoolean(p.alarm);
         b.writeBoolean(p.deploying);
+        b.writeBoolean(p.lamps);
+        b.writeBoolean(p.shield);
     }
 
     private static FarTripod read(FriendlyByteBuf b) {
@@ -82,7 +86,7 @@ public record FarTripod(
         }
 
         return new FarTripod(
-            id, x, y, z, yaw, feet, bends, look, b.readByte(), b.readVarInt(), b.readByte(), b.readBoolean(), b.readInt(), b.readBoolean(), b.readBoolean()
+            id, x, y, z, yaw, feet, bends, look, b.readByte(), b.readVarInt(), b.readByte(), b.readBoolean(), b.readInt(), b.readBoolean(), b.readBoolean(), b.readBoolean(), b.readBoolean()
         );
     }
 
@@ -91,7 +95,7 @@ public record FarTripod(
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").optional().playToClient(TYPE, CODEC, FarTripod::handle);
+        event.registrar("2").optional().playToClient(TYPE, CODEC, FarTripod::handle);
     }
 
     private static void handle(FarTripod p, IPayloadContext ctx) {

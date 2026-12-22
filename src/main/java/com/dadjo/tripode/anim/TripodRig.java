@@ -462,7 +462,7 @@ public final class TripodRig {
         this.beamLength = this.beamLength + (lengthWanted - this.beamLength) * k(dt, 7.0);
         Vec3 bu = this.up.subtract(this.headDir.scale(this.up.dot(this.headDir)));
         bu = bu.lengthSqr() < 1.0E-6 ? this.fwd : bu.normalize();
-        if (!this.noBeam) {
+        if (!this.noBeam && e.lampsOn()) {
             if (TripodeConfig.classicLight()) {
                 this.beamLight.update(level, this.eye, this.headDir, bu, this.headDir.cross(bu), 240.0, e);
             }
@@ -538,6 +538,9 @@ public final class TripodRig {
             this.cradle(riderFeet, reach);
             this.lastLift = e.liftPhase() == TripodLift.UP ? riderFeet : null;
             this.returnTime = 0;
+        } else if (!this.dead && e.heldId() >= 0 && level.getEntity(e.heldId()) != null) {
+            this.cradle(level.getEntity(e.heldId()).getPosition(pt), 1);
+            this.lastLift = null;
         } else if (this.lastLift != null && !this.dead && victim == null) {
             this.returnTime += dt;
             this.cradle(this.lastLift, 1 - PilotCommand.smooth(this.returnTime / 0.9));
@@ -632,7 +635,7 @@ public final class TripodRig {
             Vec3 pivot = this.onHead(m);
             Vec3 eyeAt = pivot.add(this.lampDir.scale(lensOut * s * (i == 0 ? 1.0 : this.sideLens)));
             this.lampEye[i] = eyeAt;
-            if (level.getGameTime() != this.lampLooked[i]) {
+            if (lit && level.getGameTime() != this.lampLooked[i]) {
                 long tq = Perf.start();
                 this.lampLooked[i] = level.getGameTime();
                 BlockHitResult hit = level.clip(new ClipContext(eyeAt, eyeAt.add(this.lampDir.scale(240.0)), Block.COLLIDER, Fluid.ANY, e));

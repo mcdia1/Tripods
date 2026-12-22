@@ -166,7 +166,7 @@ public final class TripodBrain {
     }
 
     void probeFound(ServerPlayer p) {
-        if (!e.autonomous() || e.isOwner(p)) return;
+        if (!e.autonomous() || e.friendly(p)) return;
         this.targetId = p.getUUID();
         this.lastSeen = p.position();
         this.estimate = p.position();
@@ -236,7 +236,7 @@ public final class TripodBrain {
     }
 
     public void receive(ServerPlayer victim) {
-        if (!e.autonomous() || e.isOwner(victim)) return;
+        if (!e.autonomous() || e.friendly(victim)) return;
         this.receiving = victim;
     }
 
@@ -523,7 +523,7 @@ public final class TripodBrain {
     }
 
     public void closeInFirst(ServerPlayer p) {
-        if (!e.autonomous() || e.isOwner(p)) return;
+        if (!e.autonomous() || e.friendly(p)) return;
         this.prowlFor = p.getUUID();
         this.closing = true;
         this.paceUntil = this.e.tickCount + this.closingTicks();
@@ -555,7 +555,7 @@ public final class TripodBrain {
                 List<ServerPlayer> about = new ArrayList<>();
 
                 for (ServerPlayer p : sl.players()) {
-                    if (!e.isOwner(p) && !p.isSpectator() && p.isAlive() && !Vision.seeing(p) && p.distanceTo(this.e) < 600.0F) {
+                    if (!e.friendly(p) && !p.isSpectator() && p.isAlive() && !Vision.seeing(p) && p.distanceTo(this.e) < 600.0F) {
                         about.add(p);
                     }
                 }
@@ -587,7 +587,7 @@ public final class TripodBrain {
     }
 
     public void notice(ServerPlayer p) {
-        if (!e.autonomous() || e.isOwner(p)) return;
+        if (!e.autonomous() || e.friendly(p)) return;
         if (!this.e.harvest.holds(p)) {
             this.targetId = p.getUUID();
             this.lastSeen = p.position();
@@ -613,7 +613,7 @@ public final class TripodBrain {
     }
 
     void called(ServerPlayer p, Vec3 at) {
-        if (!e.autonomous() || e.isOwner(p)) return;
+        if (!e.autonomous() || e.friendly(p)) return;
         if (this.state == TripodBrain.State.PATROL || this.state == TripodBrain.State.SEARCH) {
             this.called++;
             this.targetId = p.getUUID();
@@ -677,7 +677,7 @@ public final class TripodBrain {
     }
 
     public void marked(ServerPlayer p, int ticks) {
-        if (!e.autonomous() || e.isOwner(p)) return;
+        if (!e.autonomous() || e.friendly(p)) return;
         this.notice(p);
         this.markedId = p.getUUID();
         this.markedUntil = this.e.tickCount + ticks;
@@ -718,7 +718,7 @@ public final class TripodBrain {
     }
 
     private boolean sees(ServerPlayer p) {
-        if (!e.autonomous() || e.isOwner(p)) return false;
+        if (!e.autonomous() || e.friendly(p)) return false;
         if (!p.isSpectator() && p.isAlive() && !p.isInvisible() && !Vision.seeing(p)) {
             Vec3 eye = this.eye();
             Vec3 at = p.getEyePosition();

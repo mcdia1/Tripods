@@ -59,11 +59,42 @@ public final class PilotClient {
         public boolean isActive() { return piloted != null && Minecraft.getInstance().screen == null; }
         public boolean conflicts(IKeyConflictContext other) { return other == this; }
     };
-    static final KeyMapping TURN_LEFT = new KeyMapping("key.tripode.turn_left", DRIVING,
-        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Q, "key.categories.tripode");
-    static final KeyMapping TURN_RIGHT = new KeyMapping("key.tripode.turn_right", DRIVING,
-        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_E, "key.categories.tripode");
-    private static byte direction;
+    static final KeyMapping[] KEYS = {
+        key("stomp", GLFW.GLFW_KEY_F), key("lamps", GLFW.GLFW_KEY_L), key("scan", GLFW.GLFW_KEY_Z),
+        key("grab", GLFW.GLFW_KEY_G), key("orders", GLFW.GLFW_KEY_N), key("shield", GLFW.GLFW_KEY_J)
+    };
+    private static final boolean[] down = new boolean[KEYS.length];
+    private static byte direction, turn, action;
+    private static int unit;
+
+    private static KeyMapping key(String name, int code) {
+        return new KeyMapping("key.tripode." + name, DRIVING, InputConstants.Type.KEYSYM, code, "key.categories.tripode");
+    }
+
+    static void order(byte command, int id) {
+        action = command;
+        unit = id;
+        shot = 0;
+    }
+
+    private static void actions(Minecraft mc, boolean active) {
+        for (int i = 0; i < KEYS.length; i++) {
+            KeyMapping key = KEYS[i];
+            boolean pressed = key.consumeClick() && !down[i];
+            drain(key);
+            down[i] = mc.screen != null || key.isDown();
+            if (!pressed || !active || action != 0 || mc.screen != null) continue;
+            switch (i) {
+                case 0 -> action = PilotCommand.STOMP;
+                case 1 -> action = piloted.lampsOn() ? PilotCommand.LIGHT_OFF : PilotCommand.LIGHT_ON;
+                case 2 -> action = PilotCommand.SCAN;
+                case 3 -> action = piloted.heldId() < 0 ? PilotCommand.GRAB : PilotCommand.RELEASE;
+                case 4 -> mc.setScreen(new PilotOrdersScreen(piloted));
+                case 5 -> action = piloted.shieldEnabled() ? PilotCommand.SHIELD_OFF : PilotCommand.SHIELD_ON;
+            }
+        }
+    }
+
     private static int sequence;
     private static boolean leftWas, rightWas;
     private static boolean jumpWas;
@@ -106,8 +137,10 @@ public final class PilotClient {
             jumpNow = shiftNow = false;
             jumpWas = shiftWas = true;
             sequence = 0;
-            TURN_LEFT.setDown(false);
-            TURN_RIGHT.setDown(false);
+            action = turn = 0;
+            unit = 0;
+            if (mc.screen instanceof PilotOrdersScreen) mc.setScreen(null);
+            for (KeyMapping key : KEYS) drain(key);
             leftWas = mc.options.keyAttack.isDown();
             rightWas = mc.options.keyUse.isDown();
         }
@@ -151,8 +184,7 @@ public final class PilotClient {
             drain(o.keySwapOffhand);
             drain(o.keyAdvancements);
             drain(o.keyPickItem);
-            drain(TURN_LEFT);
-            drain(TURN_RIGHT);
+            actions(mc, was == piloted && mc.isWindowActive());
 
             // Consume the press queue before vanilla action handling. Ignore key-repeat while held.
             boolean left = o.keyAttack.consumeClick();
@@ -160,19 +192,19 @@ public final class PilotClient {
             drain(o.keyAttack);
             drain(o.keyUse);
             shot = 0;
-            if (mc.screen == null && was == piloted) {
+            if (mc.screen == null && was == piloted && action == 0) {
                 if (left && !leftWas) shot = PilotCommand.FIRE;
                 else if (right && !rightWas && !capsule) shot = PilotCommand.RIGHT_FIRE;
             }
-            leftWas = o.keyAttack.isDown();
-            rightWas = o.keyUse.isDown();
-            direction = PilotCommand.STOP;
+            leftWas = mc.screen != null || o.keyAttack.isDown();
+            rightWas = mc.screen != null || o.keyUse.isDown();
+            direction = turn = PilotCommand.STOP;
 
             for (KeyMapping k : o.keyHotbarSlots) {
                 drain(k);
             }
 
-            PilotHud.tick(piloted);
+            if (!o.hideGui) PilotHud.tick(piloted);
         }
     }
 
@@ -196,10 +228,15 @@ public final class PilotClient {
             if (driving && shiftNow && !shiftWas) flags = PilotCommand.LET_GO;
             jumpWas = jumpNow;
             shiftWas = shiftNow;
-            byte turn = (byte)((TURN_RIGHT.isDown() ? 1 : 0) - (TURN_LEFT.isDown() ? 1 : 0));
+            if (!driving) {
+                action = 0;
+                unit = 0;
+            }
             PilotInput in = new PilotInput(piloted.getId(), piloted.session(), ++sequence,
                 driving ? direction : PilotCommand.STOP, driving ? turn : (byte)0,
-                mc.player.getYRot(), mc.player.getXRot(), flags);
+                mc.player.getYRot(), mc.player.getXRot(), flags, action, unit);
+            action = 0;
+            unit = 0;
             PacketDistributor.sendToServer(in, new CustomPacketPayload[0]);
         }
     }
@@ -209,6 +246,7 @@ public final class PilotClient {
         if (piloted != null) {
             Input in = event.getInput();
             direction = PilotCommand.direction(in.forwardImpulse, in.leftImpulse);
+            turn = PilotCommand.turn(in.forwardImpulse, in.leftImpulse);
             jumpNow = in.jumping;
             shiftNow = in.shiftKeyDown;
             in.forwardImpulse = 0.0F;

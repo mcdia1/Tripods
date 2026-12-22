@@ -11,14 +11,14 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record PilotInput(int machine, int session, int sequence, byte direction, byte turn,
-                         float yaw, float pitch, byte flags) implements CustomPacketPayload {
-    public static final Type<PilotInput> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tripode", "pilot_input_v3"));
+                         float yaw, float pitch, byte flags, byte action, int unit) implements CustomPacketPayload {
+    public static final Type<PilotInput> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tripode", "pilot_input_v4"));
     public static final StreamCodec<FriendlyByteBuf, PilotInput> CODEC = StreamCodec.of(PilotInput::write, PilotInput::read);
 
     public Type<PilotInput> type() { return TYPE; }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("3").playToServer(TYPE, CODEC, PilotInput::handle);
+        event.registrar("4").playToServer(TYPE, CODEC, PilotInput::handle);
     }
 
     private static void handle(PilotInput in, IPayloadContext ctx) {
@@ -39,10 +39,12 @@ public record PilotInput(int machine, int session, int sequence, byte direction,
         b.writeFloat(p.yaw);
         b.writeFloat(p.pitch);
         b.writeByte(p.flags);
+        b.writeByte(p.action);
+        b.writeVarInt(p.unit);
     }
 
     private static PilotInput read(FriendlyByteBuf b) {
         return new PilotInput(b.readVarInt(), b.readInt(), b.readVarInt(), b.readByte(), b.readByte(),
-            b.readFloat(), b.readFloat(), b.readByte());
+            b.readFloat(), b.readFloat(), b.readByte(), b.readByte(), b.readVarInt());
     }
 }

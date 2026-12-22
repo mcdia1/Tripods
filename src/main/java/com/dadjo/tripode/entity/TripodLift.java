@@ -18,6 +18,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.RelativeMovement;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -59,7 +60,7 @@ public final class TripodLift {
     }
 
     public boolean reserve(ServerPlayer p, ItemStack stack) {
-        if (busy() || occupied(p) || !machine.canBoard(p) || !LinkItem.matches(stack, machine)) return false;
+        if (busy() || occupied(p) || p.getPersistentData().hasUUID(PilotSystems.CARRIED) || !machine.canBoard(p) || !LinkItem.matches(stack, machine)) return false;
         InteractionHand requested = stack == p.getMainHandItem() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         if (stack != p.getItemInHand(requested) || !clearPath(p, p.position(), machine.seat(p))) return false;
         passenger = p;
@@ -84,8 +85,8 @@ public final class TripodLift {
 
     private boolean sameLink() {
         return seats.get(passenger.getUUID()) == this && machine.getUUID().equals(machineId)
-            && machine.isOwner(passenger) && passenger.getItemInHand(hand) == controller
-            && LinkItem.matches(controller, machine);
+            && machine.isOwner(passenger) && ItemStack.isSameItemSameComponents(passenger.getItemInHand(hand), controller)
+            && LinkItem.matches(passenger.getItemInHand(hand), machine);
     }
 
     void tick() {
@@ -129,7 +130,7 @@ public final class TripodLift {
         }
         int progress = phase == DOWN ? age - PICKUP_TICKS : age;
         Vec3 destination = phase == UP ? machine.seat(p) : ground;
-        Vec3 next = from.lerp(destination, PilotCommand.smooth((double)progress / RIDE_TICKS));
+        Vec3 next = path(from, destination, (double)progress / RIDE_TICKS);
         if (!clearStep(p, p.position(), next) || phase == DOWN && !safeFooting(p, ground)) {
             abort();
             return;
@@ -167,6 +168,7 @@ public final class TripodLift {
     }
 
     public static void disconnect(ServerPlayer p) {
+        PilotSystems.recover(p);
         TripodLift lift = seats.get(p.getUUID());
         if (lift != null && lift.passenger == p) lift.abort();
     }
@@ -197,7 +199,7 @@ public final class TripodLift {
         p.displayClientMessage(Component.translatable(boarding ? "tripode.liaison.etablie" : "tripode.lift.down"), true);
     }
 
-    private static void move(ServerPlayer p, Vec3 at) {
+    static void move(ServerPlayer p, Vec3 at) {
         p.resetFallDistance();
         p.setDeltaMovement(Vec3.ZERO);
         p.connection.teleport(at.x, at.y, at.z, p.getYRot(), p.getXRot(), EnumSet.of(RelativeMovement.X_ROT, RelativeMovement.Y_ROT));
@@ -230,8 +232,8 @@ public final class TripodLift {
     }
 
     // Normal disembarkation requires both a stable pad and a clear swept path to it.
-    private static Vec3 findGround(ServerPlayer p, Vec3 center, boolean requirePath) {
-        ServerLevel sl = p.serverLevel();
+    static Vec3 findGround(LivingEntity p, Vec3 center, boolean requirePath) {
+        ServerLevel sl = (ServerLevel)p.level();
         BlockPos origin = BlockPos.containing(center);
         for (int radius : new int[]{0, 2, 4, 6, 8, 10, 13, 16, 20, 25, 30}) {
             int samples = radius == 0 ? 1 : 16;
@@ -241,22 +243,23 @@ public final class TripodLift {
                 if (!sl.hasChunkAt(column)) continue;
                 BlockPos top = sl.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, column);
                 Vec3 at = Vec3.atBottomCenterOf(top);
-                if (requirePath && (at.y > p.getY() - 4 || p.distanceToSqr(at) > 128 * 128)) continue;
+                if (requirePath && (at.y > p.getY() - 4 || p.distanceToSqr(at) > 170 * 170)) continue;
                 if (safeFooting(p, at) && (!requirePath || clearPath(p, p.position(), at))) return at;
             }
         }
         return null;
     }
 
-    private static boolean safeFooting(ServerPlayer p, Vec3 at) {
-        ServerLevel sl = p.serverLevel();
+    private static boolean safeFooting(LivingEntity p, Vec3 at) {
+        ServerLevel sl = (ServerLevel)p.level();
         BlockPos floor = BlockPos.containing(at).below();
         if (!sl.hasChunkAt(floor) || sl.isOutsideBuildHeight(floor) || !sl.getWorldBorder().isWithinBounds(floor)) return false;
         BlockState state = sl.getBlockState(floor);
-        return state.isFaceSturdy(sl, floor, Direction.UP) && !hazard(state) && clearStep(p, at, at);
+        return state.isFaceSturdy(sl, floor, Direction.UP) && !hazard(state) && clearStep(p, at, at)
+            && sl.noCollision(p, p.getBoundingBox().move(at.subtract(p.position())).deflate(1.0E-6));
     }
 
-    private static boolean hazard(BlockState block) {
+    static boolean hazard(BlockState block) {
         return !block.getFluidState().isEmpty() || block.is(Blocks.FIRE) || block.is(Blocks.SOUL_FIRE)
             || block.is(Blocks.CACTUS) || block.is(Blocks.MAGMA_BLOCK) || block.is(Blocks.CAMPFIRE)
             || block.is(Blocks.SOUL_CAMPFIRE) || block.is(Blocks.POWDER_SNOW) || block.is(Blocks.SWEET_BERRY_BUSH)
@@ -264,25 +267,33 @@ public final class TripodLift {
             || block.is(Blocks.WITHER_ROSE) || block.is(Blocks.POINTED_DRIPSTONE) || block.is(RayFire.BLOCK.get());
     }
 
-    private static boolean clearPath(ServerPlayer p, Vec3 from, Vec3 to) {
-        int steps = Math.max(1, (int)Math.ceil(from.distanceTo(to)));
+    // Rise vertically out of uneven ground before moving sideways into the cabin.
+    // Use the identical curve for preflight, actual travel and reverse descent.
+    private static Vec3 path(Vec3 from, Vec3 to, double progress) {
+        double u = PilotCommand.smooth(progress);
+        double xz = PilotCommand.lateral(u, from.y < to.y);
+        return new Vec3(from.x + (to.x - from.x) * xz, from.y + (to.y - from.y) * u, from.z + (to.z - from.z) * xz);
+    }
+
+    private static boolean clearPath(LivingEntity p, Vec3 from, Vec3 to) {
+        int steps = RIDE_TICKS;
         Vec3 prev = from;
         for (int i = 1; i <= steps; i++) {
-            Vec3 next = from.lerp(to, (double)i / steps);
+            Vec3 next = path(from, to, (double)i / steps);
             if (!clearStep(p, prev, next)) return false;
             prev = next;
         }
         return true;
     }
 
-    private static boolean clearStep(ServerPlayer p, Vec3 a, Vec3 b) {
-        ServerLevel level = p.serverLevel();
+    static boolean clearStep(LivingEntity p, Vec3 a, Vec3 b) {
+        ServerLevel level = (ServerLevel)p.level();
         double half = Math.max(0.3, p.getBbWidth() * 0.5);
         AABB swept = new AABB(a, b).inflate(half, 0, half).expandTowards(0, Math.max(1.85, p.getBbHeight()), 0);
         if (!level.getWorldBorder().isWithinBounds(swept)
             || !level.hasChunksAt(BlockPos.containing(swept.minX, swept.minY, swept.minZ),
                                  BlockPos.containing(swept.maxX, swept.maxY, swept.maxZ))
-            || !level.noCollision(p, swept)) return false;
+            || level.getBlockCollisions(p, swept).iterator().hasNext()) return false;
         AABB inside = swept.deflate(1.0E-6);
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(inside.minX, inside.minY, inside.minZ),
                 BlockPos.containing(inside.maxX, inside.maxY, inside.maxZ))) {

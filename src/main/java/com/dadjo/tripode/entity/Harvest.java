@@ -149,7 +149,7 @@ public final class Harvest {
     }
 
     public void cageForTests(Entity e) {
-        if (!t.autonomous() || t.isOwner(e)) return;
+        if (!t.autonomous() || t.friendly(e)) return;
         if (!this.caged.contains(e.getUUID())) {
             this.caged.add(e.getUUID());
         }
@@ -185,8 +185,15 @@ public final class Harvest {
 
     void tick(ServerLevel sl) {
         if (!t.canHarvest()) return;
-        this.caged.removeIf(t::protects);
+        this.caged.removeIf(id -> {
+            if (sl.getEntity(id) instanceof LivingEntity l && !allowed(l)) {
+                free(l);
+                return true;
+            }
+            return false;
+        });
         long now = sl.getGameTime();
+        if (now % 200 == 0) spared.values().removeIf(until -> until <= now);
         Vec3 cg = this.cage();
 
         for (int i = 0; i < this.caged.size(); i++) {
@@ -221,10 +228,10 @@ public final class Harvest {
                         this.t.setHunt(k, -1, 0);
                         this.beaten[k] = false;
                     }
-                } else if (!(sl.getEntity(id) instanceof LivingEntity prey && !this.t.isOwner(prey) && prey.isAlive())) {
-                    this.end(k, null);
+                } else if (!(sl.getEntity(id) instanceof LivingEntity prey && allowed(prey))) {
+                    this.end(k, sl.getEntity(id) instanceof LivingEntity v ? v : null);
                 } else if (this.caughtAt[k] == null) {
-                    if (!(this.across(prey) > 30.0) && open(prey)) {
+                    if (prey == t.priority() ? reachable(prey) : this.across(prey) <= LOSE && open(prey)) {
                         if (s > 0.6) {
                             this.around[k] = turn(this.around[k], facing(prey.getYRot()), 0.05);
                         }
@@ -272,7 +279,10 @@ public final class Harvest {
                         Vec3 at = from.scale((1.0 - u) * (1.0 - u)).add(ctrl.scale(2.0 * u * (1.0 - u))).add(to.scale(u * u));
                         hold(prey, at);
                     } else if (!this.caged.contains(prey.getUUID())) {
-                        this.caged.add(prey.getUUID());
+                        if (prey == t.priority()) {
+                            this.caged.addFirst(prey.getUUID());
+                            this.nextFeed = now + 40;
+                        } else this.caged.add(prey.getUUID());
                         if (this.nextFeed < sl.getGameTime()) {
                             this.nextFeed = sl.getGameTime() + feedEvery / 2 + sl.random.nextInt(feedMore);
                         }
@@ -304,14 +314,17 @@ public final class Harvest {
             if (free >= 0) {
                 Vec3 h = this.t.hullCenter();
                 AABB under = new AABB(h.x - 18.0, h.y - 160.0, h.z - 18.0, h.x + 18.0, h.y - 12.0, h.z + 18.0);
-                LivingEntity best = null;
-                double bestD = Double.MAX_VALUE;
-
-                for (LivingEntity lx : sl.getEntitiesOfClass(LivingEntity.class, under, this::takes)) {
-                    double d = this.across(lx);
-                    if (d <= 18.0 && d < bestD) {
-                        best = lx;
-                        bestD = d;
+                LivingEntity best = t.priority();
+                if (best != null) {
+                    if (!takes(best) || !reachable(best)) return;
+                } else {
+                    double bestD = Double.MAX_VALUE;
+                    for (LivingEntity lx : sl.getEntitiesOfClass(LivingEntity.class, under, this::takes)) {
+                        double d = this.across(lx);
+                        if (d <= REACH && d < bestD) {
+                            best = lx;
+                            bestD = d;
+                        }
                     }
                 }
 
@@ -358,7 +371,7 @@ public final class Harvest {
             Vec3 mouth = this.mouth();
             if (s >= 6.5) {
                 this.endFeed();
-            } else if (e instanceof LivingEntity prey && !this.t.isOwner(prey) && prey.isAlive()) {
+            } else if (e instanceof LivingEntity prey && allowed(prey)) {
                 if (s < 1.9) {
                     if (prey instanceof ServerPlayer p) {
                         Aloft.hold(p);
@@ -422,6 +435,7 @@ public final class Harvest {
                 }
             } else {
                 if (!this.ground) {
+                    if (e instanceof LivingEntity invalid) free(invalid);
                     this.endFeed();
                 }
             }
@@ -470,33 +484,40 @@ public final class Harvest {
         return Math.hypot(e.getX() - h.x, e.getZ() - h.z);
     }
 
-    private boolean takes(LivingEntity l) {
-        if (t.isOwner(l)) return false;
-        if (l.isAlive() && !(l instanceof ArmorStand) && !(l instanceof EnderDragon) && !(l instanceof WitherBoss)) {
-            if (l instanceof Player p && (p.isCreative() || p.isSpectator() || this.t.grabVictimId() == p.getId())) {
-                return false;
-            } else if (this.spared.getOrDefault(l.getUUID(), 0L) > l.level().getGameTime()) {
-                return false;
-            } else if (l instanceof TripodEntity
-                || l instanceof ProbeEntity
-                || l instanceof CrawlerEntity
-                || l instanceof StalkerEntity
-                || l instanceof MechEntity) {
-                return false;
-            } else if (!l.isPassenger() && !l.isVehicle() && !l.isInvulnerable() && !this.caged.contains(l.getUUID())) {
-                for (int k = 0; k < 4; k++) {
-                    if (this.t.huntId(k) == l.getId()) {
-                        return false;
-                    }
-                }
+    private boolean allowed(LivingEntity victim) {
+        return !victim.getPersistentData().hasUUID(PilotSystems.CARRIED)
+            && (t.personal() ? TripodSafety.legal(t, victim) : victim.isAlive());
+    }
 
-                return open(l);
-            } else {
-                return false;
-            }
-        } else {
-            return false;
+    static boolean capturable(LivingEntity l) {
+        return !(l instanceof ArmorStand || l instanceof EnderDragon || l instanceof WitherBoss
+            || l instanceof TripodEntity)
+            && !l.isPassenger() && !l.isVehicle() && !l.isInvulnerable();
+    }
+
+    private boolean reachable(LivingEntity prey) {
+        return TripodControl.close(across(prey)) && visible(prey);
+    }
+
+    boolean visible(LivingEntity prey) {
+        Vec3 from = t.hullCenter().add(0, -12, 0);
+        return t.level().clip(new ClipContext(from, prey.getBoundingBox().getCenter(), Block.COLLIDER, Fluid.NONE, t))
+            .getType() == Type.MISS;
+    }
+
+    void withdraw(LivingEntity prey) {
+        for (int k = 0; k < HUNTERS; k++) {
+            if (t.huntId(k) == prey.getId() && caughtAt[k] == null) end(k, null);
         }
+    }
+
+    private boolean takes(LivingEntity l) {
+        if (!allowed(l) || !capturable(l) || holds(l) || t.grabVictimId() == l.getId()
+            || l instanceof Player p && (p.isCreative() || p.isSpectator())
+            || spared.getOrDefault(l.getUUID(), 0L) > l.level().getGameTime()) return false;
+        for (int k = 0; k < HUNTERS; k++) if (t.huntId(k) == l.getId()) return false;
+        return l == t.priority() || !(l instanceof ProbeEntity || l instanceof CrawlerEntity
+            || l instanceof StalkerEntity || l instanceof MechEntity) && open(l);
     }
 
     private static boolean open(LivingEntity l) {
@@ -703,7 +724,7 @@ public final class Harvest {
         }
     }
 
-    private void spare(ServerPlayer p) {
+    void spare(LivingEntity p) {
         this.spared.put(p.getUUID(), p.level().getGameTime() + 400L);
         this.repelled.remove(p.getUUID());
         this.pried.remove(p.getUUID());

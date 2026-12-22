@@ -77,7 +77,7 @@ public final class Shield {
     }
 
     public static boolean owns(TripodEntity t) {
-        return true;
+        return t.shieldEnabled();
     }
 
     public static void bringDown(ServerLevel sl, TripodEntity t, Vec3 at, Entity by) {
@@ -179,7 +179,7 @@ public final class Shield {
             by = p.getOwner();
         }
 
-        if (t.autonomous() && by instanceof Player pl && !t.isOwner(pl) && !pl.isSpectator()) {
+        if (t.autonomous() && by instanceof Player pl && !t.friendly(pl) && !pl.isSpectator()) {
             Vec3 from = direct == null ? null : FIRED_FROM.get(direct);
             t.brain.shotAt(from != null ? from : pl.getEyePosition());
         }
@@ -212,7 +212,7 @@ public final class Shield {
                 double reach = f.size() + 6.0;
                 AABB box = new AABB(f.c.x - reach, f.c.y - reach, f.c.z - reach, f.c.x + reach, f.c.y + reach, f.c.z + reach);
 
-                for (Projectile p : sl.getEntitiesOfClass(Projectile.class, box, x -> x.isAlive() && x.getOwner() != t)) {
+                for (Projectile p : sl.getEntitiesOfClass(Projectile.class, box, x -> x.isAlive() && x.getOwner() != t && !t.friendly(x.getOwner()))) {
                     Vec3 v = p.getDeltaMovement();
                     if (!(v.lengthSqr() < 0.0025)) {
                         Vec3 prev = new Vec3(p.xo, p.yo, p.zo);
@@ -433,7 +433,7 @@ public final class Shield {
 
     static Vec3 aimedAt(TripodEntity t, Shield.Frame f, Vec3 eye, Vec3 look) {
         double reach = 256.0;
-        if (!t.shieldDown()) {
+        if (has(t)) {
             Vec3 o = f.local(eye);
             Vec3 dl = f.local(eye.add(look)).subtract(o);
             double A = dl.lengthSqr();

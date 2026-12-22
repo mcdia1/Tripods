@@ -41,6 +41,22 @@ final class TripodControl {
         return Result.BOUND;
     }
 
+    static boolean sameSide(UUID owner, UUID other, boolean sameTeam, boolean pvp) {
+        return owner != null && (sameTeam || other != null && (owner.equals(other) || !pvp));
+    }
+
+    static boolean commands(UUID machine, UUID owner, UUID parent, UUID unitOwner) {
+        return owner != null && owner.equals(unitOwner) && machine.equals(parent);
+    }
+
+    static boolean below(double horizontal, double height) {
+        return horizontal <= 16 && height >= 5 && height <= 160;
+    }
+
+    static boolean close(double horizontal) {
+        return horizontal <= 120;
+    }
+
     static boolean inRange(double horizontal, double playerY, double ground, double hull) {
         double vertical = Math.max(0, Math.max(ground - playerY, playerY - hull));
         return horizontal * horizontal + vertical * vertical <= 64 * 64;

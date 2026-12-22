@@ -92,7 +92,7 @@ public final class RayFire extends BaseFireBlock implements EntityBlock {
     @Override
     protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
         if (level.isClientSide || !(level.getBlockEntity(pos) instanceof Source source)
-            || source.owner == null || source.owner.equals(entity.getUUID())) return;
+            || source.owner == null || TripodSafety.friendly(source.owner, entity)) return;
         if (!entity.fireImmune() && !entity.isOnFire()) entity.igniteForSeconds(4);
         super.entityInside(state, level, pos, entity);
     }
