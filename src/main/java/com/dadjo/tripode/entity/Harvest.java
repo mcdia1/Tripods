@@ -184,7 +184,7 @@ public final class Harvest {
     }
 
     void tick(ServerLevel sl) {
-        if (!t.autonomous()) return;
+        if (!t.canHarvest()) return;
         this.caged.removeIf(t::protects);
         long now = sl.getGameTime();
         Vec3 cg = this.cage();

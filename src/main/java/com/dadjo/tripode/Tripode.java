@@ -5,6 +5,7 @@ import com.dadjo.tripode.crawler.Struggle;
 import com.dadjo.tripode.entity.ProbeEntity;
 import com.dadjo.tripode.entity.TripodEmergence;
 import com.dadjo.tripode.entity.TripodEntity;
+import com.dadjo.tripode.entity.RayFire;
 import com.dadjo.tripode.entity.TripodPod;
 import com.dadjo.tripode.item.CarnetItem;
 import com.dadjo.tripode.item.FlashlightItem;
@@ -166,6 +167,7 @@ public class Tripode {
         ITEMS.register(modBus);
         SOUNDS.register(modBus);
         Weed.register(modBus);
+        RayFire.register(modBus);
         Vision.register(modBus);
         modBus.addListener(this::onAttributes);
         modBus.addListener(this::onCreativeTab);

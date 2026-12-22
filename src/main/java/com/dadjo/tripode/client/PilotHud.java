@@ -1,11 +1,11 @@
 package com.dadjo.tripode.client;
 
 import com.dadjo.tripode.entity.HeatRay;
+import com.dadjo.tripode.net.PilotCommand;
 import com.dadjo.tripode.entity.TripodEntity;
 import com.mojang.blaze3d.platform.Window;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -32,7 +32,7 @@ public final class PilotHud {
     private static int lifeCount;
     private static boolean canFire;
     private static PilotLids lids;
-    public static String debug = "";
+    private static final boolean[] inArc = new boolean[2];
 
     private PilotHud() {
     }
@@ -68,25 +68,11 @@ public final class PilotHud {
             BlockHitResult hit = mc.level.clip(new ClipContext(from, from.add(look.scale(260.0)), Block.COLLIDER, Fluid.NONE, mc.player));
             Vec3 at = hit.getType() == Type.MISS ? from.add(look.scale(260.0)) : hit.getLocation();
             Vec3 hull = t.hullCenter().add(0.0, t.bodyLift(), 0.0);
-            Vec3 sh = HeatRay.shoulder(hull, fwd, left, new Vec3(0.0, 1.0, 0.0), 0);
-            canFire = true;
-            debug = String.format(
-                Locale.ROOT,
-                "hit %s cam %.1f %.1f %.1f at %.1f %.1f %.1f sh %.1f %.1f %.1f fwd %.2f %.2f yaw %.1f",
-                hit.getType(),
-                from.x,
-                from.y,
-                from.z,
-                at.x,
-                at.y,
-                at.z,
-                sh.x,
-                sh.y,
-                sh.z,
-                fwd.x,
-                fwd.z,
-                t.getYRot()
-            );
+            for (int arm = 0; arm < 2; arm++) {
+                Vec3 sh = HeatRay.shoulder(hull, fwd, left, new Vec3(0, 1, 0), arm);
+                inArc[arm] = HeatRay.inFront(sh, fwd, at);
+            }
+            canFire = inArc[0] || inArc[1];
         }
     }
 
@@ -122,7 +108,9 @@ public final class PilotHud {
             hull(g, f, t, vw, vh, a);
             sense(g, f, vw, vh, a, time);
             heading(g, t, vw, a);
-            g.centerText(f, tr("tripode.pilot.controls"), vw / 2, vh - 22, 0.6F, argb(15916232, a / 2));
+            String controls = Component.translatable("tripode.pilot.controls", PilotClient.TURN_LEFT.getTranslatedKeyMessage(),
+                PilotClient.TURN_RIGHT.getTranslatedKeyMessage()).getString();
+            g.centerText(f, controls, vw / 2, vh - 22, 0.6F, argb(15916232, a / 2));
         }
 
         if (t.hurtTime > 0) {
@@ -235,6 +223,14 @@ public final class PilotHud {
         int y = vh / 2 - 92;
         boolean pod = PilotClient.capsule();
         g.centerText(f, tr(pod ? "tripode.pilot.weapon.pod" : "tripode.pilot.weapon.ray"), cx, y, 0.85F, argb(16742970, a));
+        if (!pod) {
+            long now = t.level().getGameTime();
+            long shared = t.sharedReady() - now;
+            if (shared > 0) {
+                g.centerText(f, tr("tripode.pilot.shared") + " " + (shared + 19) / 20 + "s",
+                    cx, y + 14, 0.65F, argb(15916232, a * 3 / 4));
+            }
+        }
         if (pod) {
             int out = t.syncedSent();
             String line = t.syncedRaised() >= 0
@@ -249,7 +245,7 @@ public final class PilotHud {
 
         for (int arm = 0; arm < 2; arm++) {
             double phase = HeatRay.armPhase(now, t.rayStart(arm));
-            int side = arm == 0 ? -1 : 1;
+            int side = arm == PilotCommand.LEFT_ARM ? -1 : 1;
             int cx = vw / 2 + side * 150;
             int cy = vh / 2;
             int base = argb(15916232, a / 4);
@@ -257,7 +253,16 @@ public final class PilotHud {
             String state;
             int colour;
             float fill;
-            if (phase == 0.0) {
+            long remaining = t.rayReady(arm) - now;
+            if (phase == 0 && remaining > 0) {
+                state = "tripode.pilot.cooling";
+                colour = argb(14690332, a * 2 / 3);
+                fill = 0;
+            } else if (phase == 0 && !inArc[arm]) {
+                state = "tripode.pilot.angle";
+                colour = argb(14690332, a);
+                fill = 0;
+            } else if (phase == 0.0) {
                 state = "tripode.pilot.ready";
                 colour = argb(16742970, a);
                 fill = 1.0F;
@@ -279,10 +284,12 @@ public final class PilotHud {
             HudCurve.ARM.draw(g, cx, cy, 70, colour, side, fill);
             HudCurve.ARM.draw(g, cx, cy, 66, colour, side, fill);
             int tx = cx + side * 18;
+            String label = tr(state);
+            if (remaining > 0) label += " " + (remaining + 19) / 20 + "s";
             if (side < 0) {
-                g.rightText(f, tr(state), tx, cy - 6, 0.7F, colour);
+                g.rightText(f, label, tx, cy - 6, 0.7F, colour);
             } else {
-                g.text(f, tr(state), tx, cy - 6, 0.7F, colour);
+                g.text(f, label, tx, cy - 6, 0.7F, colour);
             }
         }
     }
@@ -364,12 +371,12 @@ public final class PilotHud {
         }
 
         float off = Mth.wrapDegrees(body - look);
-        if (Math.abs(off) <= 50.0F) {
-            int x = cx + (int)(off / 50.0F * half);
-            g.line(x - 5, y + 8, x, y + 2, argb(16742970, a));
-            g.line(x, y + 2, x + 5, y + 8, argb(16742970, a));
-        }
-
+        int x = cx + (int)(Mth.clamp(off, -50, 50) / 50.0F * half);
+        g.line(x - 5, y + 8, x, y + 2, argb(16742970, a));
+        g.line(x, y + 2, x + 5, y + 8, argb(16742970, a));
+        g.centerText(mc.font, tr("tripode.pilot.bearing") + " " + Math.floorMod(Math.round(body), 360)
+            + "°    " + tr("tripode.pilot.sight") + " " + Math.floorMod(Math.round(look), 360) + "°",
+            cx, y + 11, 0.6F, argb(16742970, a));
         g.fill(cx, y, cx + 1, y + 6, argb(15916232, a));
     }
 

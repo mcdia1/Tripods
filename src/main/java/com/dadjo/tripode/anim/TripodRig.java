@@ -11,6 +11,8 @@ import com.dadjo.tripode.entity.Harvest;
 import com.dadjo.tripode.entity.LegSolver;
 import com.dadjo.tripode.entity.TripodDeath;
 import com.dadjo.tripode.entity.TripodEntity;
+import com.dadjo.tripode.entity.TripodLift;
+import com.dadjo.tripode.net.PilotCommand;
 import java.util.ArrayList;
 import java.util.Random;
 import net.minecraft.client.Camera;
@@ -109,6 +111,8 @@ public final class TripodRig {
     private final Vec3[][] tentPrev = new Vec3[12][18];
     private boolean ready;
     private boolean grabbing;
+    private Vec3 lastLift;
+    private double returnTime;
     private final boolean[] hunting;
     private long lastNanos;
     private double feetClock;
@@ -521,7 +525,24 @@ public final class TripodRig {
         int grabbed = e.grabVictimId();
         double grabT = e.grabTime(pt);
         Entity victim = grabbed >= 0 ? level.getEntity(grabbed) : null;
-        if (victim != null && grabT >= 0.0) {
+        if (e.liftPhase() != 0 && !this.dead) {
+            Entity rider = level.getEntity(e.liftRider());
+            Vec3 riderFeet = rider != null ? rider.getPosition(pt) : e.liftPad();
+            float age = e.liftAge(pt);
+            double reach = switch (e.liftPhase()) {
+                case TripodLift.REACH -> PilotCommand.smooth(age / TripodLift.REACH_TICKS);
+                case TripodLift.DOWN -> PilotCommand.smooth(age / TripodLift.PICKUP_TICKS);
+                case TripodLift.RETRACT -> 1 - PilotCommand.smooth(age / TripodLift.RETRACT_TICKS);
+                default -> 1;
+            };
+            this.cradle(riderFeet, reach);
+            this.lastLift = e.liftPhase() == TripodLift.UP ? riderFeet : null;
+            this.returnTime = 0;
+        } else if (this.lastLift != null && !this.dead && victim == null) {
+            this.returnTime += dt;
+            this.cradle(this.lastLift, 1 - PilotCommand.smooth(this.returnTime / 0.9));
+            if (this.returnTime >= 0.9) this.lastLift = null;
+        } else if (victim != null && grabT >= 0.0) {
             this.grab(e, victim, grabT, pt);
         } else {
             this.grabbing = false;
@@ -980,6 +1001,27 @@ public final class TripodRig {
 
     private static double smoothstep(double a, double b, double x) {
         return ease(Mth.clamp((x - a) / (b - a), 0.0, 1.0));
+    }
+
+    // Three belly sockets form a cradle below the feet. Never use the hostile grab or open the mouth.
+    private void cradle(Vec3 feet, double reach) {
+        this.grabbing = true;
+        for (int c = 0; c < 3; c++) {
+            double[] socket = Belly.socket(c);
+            Vec3 root = hull.add(left.scale(socket[0])).add(up.scale(socket[1])).add(fwd.scale(socket[2]));
+            double angle = c * Math.PI * 2 / 3;
+            Vec3 side = left.scale(Math.cos(angle)).add(fwd.scale(Math.sin(angle)));
+            Vec3 rim = feet.add(side.scale(0.62)).add(0, 0.12, 0);
+            Vec3 control = root.lerp(rim, 0.54).add(side.scale(8)).add(0, -5, 0);
+            for (int j = 0; j < 18; j++) {
+                double u = j / 17.0;
+                Vec3 rest = root.add(side.scale(2.5 * Math.sin(u * Math.PI))).add(0, -3.52 * j, 0);
+                Vec3 carried = j < 16 ? bezier(root, control, rim, j / 15.0)
+                    : rim.lerp(feet.add(0, 0.03, 0), (j - 15) * 0.5);
+                Vec3 at = rest.lerp(carried, reach);
+                tent[c][j] = tentPrev[c][j] = at;
+            }
+        }
     }
 
     private void grab(TripodEntity e, Entity victim, double t, float pt) {

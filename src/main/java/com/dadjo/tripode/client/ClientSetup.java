@@ -36,6 +36,12 @@ public final class ClientSetup {
     }
 
     @SubscribeEvent
+    public static void registerPilotKeys(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
+        event.register(PilotClient.TURN_LEFT);
+        event.register(PilotClient.TURN_RIGHT);
+    }
+
+    @SubscribeEvent
     public static void onBlockColours(Block event) {
         int DEAD = 7301730;
         event.register(

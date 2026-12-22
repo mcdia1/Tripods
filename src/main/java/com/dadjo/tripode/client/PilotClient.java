@@ -2,6 +2,10 @@ package com.dadjo.tripode.client;
 
 import com.dadjo.tripode.entity.TripodEntity;
 import com.dadjo.tripode.net.PilotInput;
+import com.dadjo.tripode.net.PilotCommand;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.neoforged.neoforge.client.settings.IKeyConflictContext;
+import org.lwjgl.glfw.GLFW;
 import java.util.Set;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -51,12 +55,22 @@ public final class PilotClient {
     private static TripodEntity piloted;
     private static Marker eye;
     static int linkedFor;
-    private static float forwardIn;
+    private static final IKeyConflictContext DRIVING = new IKeyConflictContext() {
+        public boolean isActive() { return piloted != null && Minecraft.getInstance().screen == null; }
+        public boolean conflicts(IKeyConflictContext other) { return other == this; }
+    };
+    static final KeyMapping TURN_LEFT = new KeyMapping("key.tripode.turn_left", DRIVING,
+        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Q, "key.categories.tripode");
+    static final KeyMapping TURN_RIGHT = new KeyMapping("key.tripode.turn_right", DRIVING,
+        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_E, "key.categories.tripode");
+    private static byte direction;
+    private static int sequence;
+    private static boolean leftWas, rightWas;
     private static boolean jumpWas;
     private static boolean shiftWas;
     private static boolean jumpNow;
     private static boolean shiftNow;
-    private static boolean fireAsked;
+    private static byte shot;
     private static boolean capsule;
 
     private PilotClient() {
@@ -86,6 +100,17 @@ public final class PilotClient {
             }
         }
 
+        if (piloted != was) {
+            direction = shot = 0;
+            capsule = false;
+            jumpNow = shiftNow = false;
+            jumpWas = shiftWas = true;
+            sequence = 0;
+            TURN_LEFT.setDown(false);
+            TURN_RIGHT.setDown(false);
+            leftWas = mc.options.keyAttack.isDown();
+            rightWas = mc.options.keyUse.isDown();
+        }
         if (piloted == null) {
             if (eye != null) {
                 if (mc.getCameraEntity() == eye && mc.player != null) {
@@ -124,6 +149,24 @@ public final class PilotClient {
             drain(o.keyInventory);
             drain(o.keyDrop);
             drain(o.keySwapOffhand);
+            drain(o.keyAdvancements);
+            drain(o.keyPickItem);
+            drain(TURN_LEFT);
+            drain(TURN_RIGHT);
+
+            // Consume the press queue before vanilla action handling. Ignore key-repeat while held.
+            boolean left = o.keyAttack.consumeClick();
+            boolean right = o.keyUse.consumeClick();
+            drain(o.keyAttack);
+            drain(o.keyUse);
+            shot = 0;
+            if (mc.screen == null && was == piloted) {
+                if (left && !leftWas) shot = PilotCommand.FIRE;
+                else if (right && !rightWas && !capsule) shot = PilotCommand.RIGHT_FIRE;
+            }
+            leftWas = o.keyAttack.isDown();
+            rightWas = o.keyUse.isDown();
+            direction = PilotCommand.STOP;
 
             for (KeyMapping k : o.keyHotbarSlots) {
                 drain(k);
@@ -146,27 +189,17 @@ public final class PilotClient {
     public static void onTickEnd(Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (piloted != null && mc.player != null) {
-            byte flags = 0;
-            if (fireAsked) {
-                flags = (byte)(flags | 1);
-            }
-
-            if (capsule) {
-                flags = (byte)(flags | 8);
-            }
-
-            fireAsked = false;
-            if (jumpNow && !jumpWas) {
-                flags = (byte)(flags | 2);
-            }
-
-            if (shiftNow && !shiftWas) {
-                flags = (byte)(flags | 4);
-            }
-
+            boolean driving = mc.screen == null && mc.isWindowActive();
+            byte flags = driving ? shot : 0;
+            if (capsule) flags |= PilotCommand.CAPSULE;
+            if (driving && jumpNow && !jumpWas) flags |= PilotCommand.HORN;
+            if (driving && shiftNow && !shiftWas) flags = PilotCommand.LET_GO;
             jumpWas = jumpNow;
             shiftWas = shiftNow;
-            PilotInput in = new PilotInput(forwardIn > 0.0F ? 1.0F : 0.0F, mc.player.getYRot(), mc.player.getXRot(), flags);
+            byte turn = (byte)((TURN_RIGHT.isDown() ? 1 : 0) - (TURN_LEFT.isDown() ? 1 : 0));
+            PilotInput in = new PilotInput(piloted.getId(), piloted.session(), ++sequence,
+                driving ? direction : PilotCommand.STOP, driving ? turn : (byte)0,
+                mc.player.getYRot(), mc.player.getXRot(), flags);
             PacketDistributor.sendToServer(in, new CustomPacketPayload[0]);
         }
     }
@@ -175,7 +208,7 @@ public final class PilotClient {
     public static void onMoveKeys(MovementInputUpdateEvent event) {
         if (piloted != null) {
             Input in = event.getInput();
-            forwardIn = in.forwardImpulse;
+            direction = PilotCommand.direction(in.forwardImpulse, in.leftImpulse);
             jumpNow = in.jumping;
             shiftNow = in.shiftKeyDown;
             in.forwardImpulse = 0.0F;
@@ -200,12 +233,6 @@ public final class PilotClient {
     @SubscribeEvent
     public static void onUseKeys(InteractionKeyMappingTriggered event) {
         if (piloted != null) {
-            if (event.isAttack()) {
-                fireAsked = true;
-            } else if (event.isUseItem()) {
-                capsule = !capsule;
-            }
-
             event.setCanceled(true);
             event.setSwingHand(false);
         }
@@ -215,6 +242,7 @@ public final class PilotClient {
     public static void onScroll(MouseScrollingEvent event) {
         if (piloted != null && Minecraft.getInstance().screen == null) {
             event.setCanceled(true);
+            shot = 0;
             capsule = !capsule;
         }
     }

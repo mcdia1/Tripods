@@ -1,6 +1,74 @@
-# Le Tripode 0.5.3-control.2
+# Le Tripode 0.5.3-pilot.3
 
 本仓库从 `tripode-neoforge-1.21.1-0.5.3.jar` 恢复了 Minecraft 1.21.1 的 NeoForge Mod 工程。使用 Vineflower 1.11.1 反编译，并修复了泛型推断、局部变量作用域和反射返回值转换等问题。原有注释、部分局部变量名和作者的构建配置无法从字节码完整恢复。
+
+## 第三期 · 触手升降与独立驾驶
+
+[下载 0.5.3-pilot.3](releases/tripode-neoforge-1.21.1-0.5.3-pilot.3.jar) · Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21
+
+客户端和服务端都需要替换为本版，`mods` 目录中只保留一个 `tripode` JAR。驾驶数据包已升级到 v3，第二期客户端无法使用本版协议。新增了记录来源的热射线余火方块，建议在升级前备份存档。
+
+SHA-256 为 `0b17ce3010fdc74be4dfe4eb9031355d750d17068041f87ecf0b20694b390cfa`。
+
+### 生成和绑定
+
+在创造模式工具栏获取两个专用物品，或使用以下指令。
+
+```mcfunction
+/give @s tripode:standby_tripod_spawner
+/give @s tripode:tripod_controller
+```
+
+1. 在开阔平地右键使用生成器，周围 55 格需已加载且三条腿有支撑。生成的个人机甲处于无主待机状态。自然和入侵机甲不能绑定。
+2. 在机身中心下方 16 格半径内，持控制器对空右键。松开后，在 5 秒内潜行右键确认永久绑定。通路畅通时会直接申请登机。保持手持同一个控制器并停在原地，等待触手识别和托举。到达驾驶位后开启 HUD。
+3. 已绑定玩家可以使用新控制器在机体下方右键重新选择，再右键登机。旧连接终端同样需要本人、待机且在机体下方。登机预留期间其他人不能代替申请者。
+4. 驾驶和上下机流程结束后，持已选中机甲的控制器潜行右键可切换自主运行和待机。沿用同维度、已加载、距离机体中轴线段 64 格以内的限制。
+
+### 驾驶
+
+| 默认操作 | 效果 |
+| --- | --- |
+| W / S / A / D | 按机身朝向前进、后退、左移、右移。同轴反向抵消，前后优先于左右，松开即停 |
+| Q / E | 左转、右转机身，可在按键设置的三足机甲驾驶分类中修改 |
+| 鼠标 | 独立瞄准。HUD 同时显示机头和瞄准方向，0° 向南 |
+| 左键 / 右键 | 热射线模式下分别指定左臂和右臂，按下一次发射一次。冷却中不换臂、不排队 |
+| 滚轮 | 在热射线和胶囊之间切换。胶囊模式只接受左键投放 |
+| 空格 | 鸣笛 |
+| Shift | 机甲停止，触手将玩家下放到机甲当前位置附近，随后收回，机甲保持待机 |
+
+- **升降安全检查**　每次登机先检查通路和归属，触手到达时复核，升降途中逐步检查碰撞。正常下机优先找机身正下方的地面，避开液体、火焰和危险方块。找不到通路会提示移动机甲后重试，保留驾驶连接。正常下机不会返回登机点。断线、换物品、损毁或途中受阻等异常情况会中止会话，必要时在当前位置附近紧急安置。异常情况下若周围找不到安全地面，会给予 30 秒缓降。请避开虚空区域。
+- **射击**　以指定肩部为基准，水平左右各 60°、向下 55°。新射击超界会被拒绝，持续射击时会限制在边界内。原有充能 40 刻、射击 90 刻、跨臂间隔 130 刻和同臂间隔 179 刻保持不变。HUD 独立显示各臂状态、剩余时间和共享间隔。
+- **爆炸余火**　个人机甲热射线命中地形后会在爆坑周围可支撑的空位点火，遵循 `mobGriefing`。余火有照明和伤害，持续 120 刻，约 6 秒，不会蔓延。它保存机甲与绑定者 UUID，不会点燃或伤害该机甲的绑定者。普通机甲仍沿用原有爆炸火焰。
+- **驾驶中捕猎**　保留自动捕获、囚笼与喂食击杀，继续排除绑定者。驾驶员的升降使用独立触手动作。待机不会捕猎。下机时取消待发攻击并释放捕获目标。
+
+### 本地手测清单
+
+- [ ] 同时申请、靠近替代、移出机体下方、换手或换物品，检查识别取消、预留清理与重复登机。检查乘员和旁观者看到的触手动作，确认到位前没有驾驶 HUD。
+- [ ] 开离登机点后按 Shift。在平地、斜坡、屋顶、水面、熔岩和狭窄空间测试，确认落点在当前位置附近，无坠伤、窒息或卡墙。无可用通路时应提示换位置。
+- [ ] 在提升、驾驶和下放中分别测试断线、死亡、跨维度、临时遮挡及机甲损毁。重登后检查可见性、重力、所有权和再次登机。
+- [ ] 按住 W+A 后松 W，检查前进切换为左移。测试 W+S、A+D、倒车、侧移、原地转向、松键停车和障碍物前停车。视线转动时机身不应自行掉头。
+- [ ] 测试 Q/E 转向及重绑，确认驾驶时不会误丢物品或打开背包，下机后原版操作恢复。检查滚轮切武器、左键胶囊和右键无动作。
+- [ ] 分别测试左右臂、长按、共享冷却、同臂冷却、射界外拒发和持续射击越界。确认爆坑出现余火，非绑定者可受伤，绑定者不被本机火焰点燃。
+- [ ] 驾驶中让可捕获的猎物进入机体下方，观察抓取、收容、喂食和击杀。下机后确认停止捕猎，恢复 AI 后检查绑定者保护与其他目标攻击。
+- [ ] 复测两套 HUD 的 F1、GUI 缩放、资源重载与反复上下机，并按第一期流程记录帧率。
+
+### 离线验证
+
+开发环境未启动 Minecraft。以下命令只用 Java 21 验证成品中的独立逻辑，覆盖 1,795 项驾驶输入、射界、冷却及升降曲线断言，34 项所有权与模式断言，以及 192 组 HUD 遮罩离屏对照。实际游戏内操作、动画、联机和 FPS 待本地手测。
+
+```sh
+jarfile=releases/tripode-neoforge-1.21.1-0.5.3-pilot.3.jar
+javac --release 21 -cp "$jarfile" -d build/offline-checks src/test/java/com/dadjo/tripode/client/LidsCheck.java src/test/java/com/dadjo/tripode/entity/TripodControlCheck.java src/test/java/com/dadjo/tripode/entity/PilotCheck.java
+java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.entity.PilotCheck
+java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.entity.TripodControlCheck
+java -cp "build/offline-checks:$jarfile" -Dtripode.hud.batchOnly=true com.dadjo.tripode.client.LidsCheck
+java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.client.LidsCheck
+```
+
+## 历史版本
+
+<details>
+<summary>第二期旧版操作与验证记录，仅适用于 0.5.3-control.2</summary>
 
 ## 第二期 · 个人三足机甲
 
@@ -47,6 +115,8 @@ java -cp "build/offline-checks:$jarfile" -Dtripode.hud.batchOnly=true com.dadjo.
 java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.client.LidsCheck
 ```
 
+</details>
+
 ## 第一期 · 驾驶 HUD
 
 [下载第一期 JAR](releases/tripode-neoforge-1.21.1-0.5.3-hud.1.jar)。仅供第一期回归对照，请勿同时加载两个版本。
@@ -68,7 +138,7 @@ java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.client.LidsCheck
 ./gradlew jar
 ```
 
-Windows 使用 `gradlew.bat jar`。工程使用 Gradle 8.12.1、ModDevGradle 2.0.151 和 NeoForge 21.1.268。输出文件为 `build/libs/tripode-neoforge-1.21.1-0.5.3-control.2.jar`。安装时只保留一个版本的 `tripode`，避免与原 JAR 重复加载。
+Windows 使用 `gradlew.bat jar`。工程使用 Gradle 8.12.1、ModDevGradle 2.0.151 和 NeoForge 21.1.268。输出文件为 `build/libs/tripode-neoforge-1.21.1-0.5.3-pilot.3.jar`。安装时只保留一个版本的 `tripode`，避免与原 JAR 重复加载。
 
 ## 目录
 

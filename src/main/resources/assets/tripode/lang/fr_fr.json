@@ -42,7 +42,7 @@
     "tripode.liaison.etablie":  "Liaison établie",
     "tripode.liaison.coupee":  "Liaison coupée",
     "tripode.liaison.aucun":  "Aucun tripode à portée",
-    "tripode.pilot.controls":  "Z : AVANCER    CLIC : TIR    CLIC DROIT / MOLETTE : ARME    ESPACE : COR    MAJ : COUPER",
+    "tripode.pilot.controls":  "WASD Marche    %1$s/%2$s Rotation    G/D Tir    Molette Arme    Espace Corne    Maj Descente",
     "tripode.pilot.link":  "LIAISON NEURALE ÉTABLIE",
     "tripode.pilot.angle":  "HORS D'ANGLE",
     "tripode.pilot.weapon.ray":  "ARME : RAYON",
@@ -121,5 +121,17 @@
     "tripode.control.ambiguous":  "Plusieurs tripodes se chevauchent. Isolez-en un ou utilisez un contrôleur déjà associé.",
     "tripode.control.standby":  "IA suspendue. Tripode en veille.",
     "tripode.control.autonomous":  "Mode autonome réactivé.",
-    "tripode.control.clear":  "Choisissez un terrain dégagé et autorisé, chargé sur 55 blocs alentour, avec assez de hauteur."
+    "tripode.control.clear":  "Choisissez un terrain dégagé et autorisé, chargé sur 55 blocs alentour, avec assez de hauteur.",
+    "tripode.pilot.bearing":  "CAP",
+    "tripode.pilot.sight":  "VISÉE",
+    "tripode.pilot.shared":  "VERROU",
+    "key.categories.tripode":  "Pilotage du tripode",
+    "key.tripode.turn_left":  "Tourner la coque à gauche",
+    "key.tripode.turn_right":  "Tourner la coque à droite",
+    "tripode.control.boarding":  "Identification en cours. Restez sur place, contrôleur en main.",
+    "tripode.control.obstructed":  "Accès impossible. Vérifiez le passage et votre état.",
+    "tripode.lift.blocked":  "Descente dangereuse. Déplacez le tripode et réessayez avec Maj.",
+    "tripode.lift.cancel":  "Embarquement annulé. Les tentacules se rétractent.",
+    "tripode.lift.down":  "Descente vers un emplacement sûr à proximité.",
+    "block.tripode.ray_fire":  "Feu du rayon thermique"
 }

@@ -13,6 +13,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -64,6 +66,7 @@ public final class HeatRay {
     private final boolean[] atMob = new boolean[2];
     private final TripodEntity e;
     private final long[] start = new long[]{-100000L, -100000L};
+    private long sharedReady;
     private final long[] next = new long[]{0L, 0L};
     private final int[] target = new int[]{-1, -1};
     private final Vec3[] base = new Vec3[2];
@@ -71,7 +74,6 @@ public final class HeatRay {
     private final Vec3[] aim = new Vec3[2];
     private final boolean[] manual = new boolean[2];
     private static final double PILOT_SWEEP = 3.0;
-    private static final int PILOT_REST = 10;
     private final Vec3[] miss = new Vec3[]{Vec3.ZERO, Vec3.ZERO};
     private static final double MISS_SIDE = 9.0;
     private static final double MISS_LOW = -0.5;
@@ -80,8 +82,7 @@ public final class HeatRay {
     private static final double FOLLOW_FIRE = 0.015;
     private static final double PICK_RANGE = 146.0;
     private static final double HIT_MARGIN = 0.25;
-    private static final double FRONT_SIDE = Math.toRadians(60.0);
-    private static final double FRONT_DOWN = Math.toRadians(55.0);
+    private static final double FRONT_DOWN = RayLimits.DOWN;
     private static final double MOB_DOWN = Math.toRadians(68.0);
     private static final int LOOKS = 12;
     private static final ExplosionDamageCalculator SPARE_TRIPOD = new ExplosionDamageCalculator() {
@@ -131,6 +132,15 @@ public final class HeatRay {
             miss[arm] = Vec3.ZERO;
             e.setRay(arm, -100000, Vec3.ZERO);
         }
+    }
+
+    void stopManual() {
+        if (manual[0] || manual[1]) cancel();
+    }
+
+    void syncCooldowns() {
+        e.syncShared(sharedReady);
+        for (int i = 0; i < 2; i++) e.syncReady(i, next[i]);
     }
 
     void tick(ServerLevel sl) {
@@ -210,9 +220,9 @@ public final class HeatRay {
                             if (this.manual[arm]) {
                                 Vec3 pt = this.e.pilotTarget();
                                 if (pt != null) {
-                                    this.aim[arm] = this.aim[arm].lerp(pt, 0.3);
+                                    this.aim[arm] = this.aim[arm].lerp(limit(sh, fwd, pt), 0.3);
                                 }
-
+                                this.aim[arm] = limit(sh, fwd, this.aim[arm]);
                                 this.e.setRay(arm, (int)this.start[arm], this.aim[arm]);
                             } else {
                                 if (there && inFront(sh, fwd, middle((LivingEntity)preyx), this.atMob[arm] ? MOB_DOWN : FRONT_DOWN)) {
@@ -235,10 +245,11 @@ public final class HeatRay {
                             if (this.manual[arm]) {
                                 Vec3 pt = this.e.pilotTarget();
                                 if (pt != null) {
-                                    this.base[arm] = this.base[arm].lerp(pt, 0.25);
+                                    this.base[arm] = this.base[arm].lerp(limit(sh, fwd, pt), 0.25);
                                 }
 
-                                this.aim[arm] = this.base[arm].add(this.side[arm].scale(3.0 * Math.sin(u * Math.PI * 4.0)));
+                                this.base[arm] = limit(sh, fwd, this.base[arm]);
+                                this.aim[arm] = limit(sh, fwd, this.base[arm].add(this.side[arm].scale(PILOT_SWEEP * Math.sin(u * Math.PI * 4.0))));
                                 this.e.setRay(arm, (int)this.start[arm], this.aim[arm]);
                                 this.fire(sl, sh, this.aim[arm], (int)t, 260.0);
                             } else {
@@ -252,7 +263,7 @@ public final class HeatRay {
                             }
                         } else if (t == 169L) {
                             if (this.manual[arm]) {
-                                this.next[arm] = now + 10L;
+                                this.manual[arm] = false;
                             } else if (!this.e.brain.after() && !this.atMob[arm]) {
                                 this.next[arm] = now + (long)(300 + this.e.getRandom().nextInt(300)) * this.e.brain.dayFactor();
                             } else {
@@ -290,51 +301,49 @@ public final class HeatRay {
 
     private static boolean inFront(Vec3 sh, Vec3 fwd, Vec3 at, double down) {
         Vec3 to = at.subtract(sh);
-        double flat = Math.hypot(to.x, to.z);
-        if (flat < 0.001) {
-            return false;
-        } else {
-            return (to.x * fwd.x + to.z * fwd.z) / flat < Math.cos(FRONT_SIDE) ? false : -to.y <= flat * Math.tan(down);
-        }
+        return RayLimits.accepts(to.dot(fwd), to.x * fwd.z - to.z * fwd.x, to.y, down);
     }
 
-    public boolean pilotFire(ServerLevel sl) {
-        if (!e.validPilot(e.pilot()) || sl != e.level()) return false;
-        Vec3 at = this.e.pilotTarget();
-        if (at != null && this.e.awake() && !this.e.deploying()) {
-            long now = sl.getGameTime();
-            Vec3 hull = this.e.hullCenter().add(0.0, this.e.bodyLift(), 0.0);
-            Vec3 fwd = TripodEntity.forward(this.e.getYRot());
-            Vec3 left = new Vec3(fwd.z, 0.0, -fwd.x);
-            Vec3 up = new Vec3(0.0, 1.0, 0.0);
-
-            for (int arm = 0; arm < 2; arm++) {
-                if (now - this.start[arm] >= 170L && now >= this.next[arm]) {
-                    if (now - this.start[1 - arm] < 130L) {
-                        return false;
-                    }
-
-                    Vec3 sh = shoulder(hull, fwd, left, up, arm);
-                    this.start[arm] = now;
-                    this.manual[arm] = true;
-                    this.target[arm] = -1;
-                    this.miss[arm] = Vec3.ZERO;
-                    this.aim[arm] = at;
-                    this.side[arm] = null;
-                    this.e.setRay(arm, (int)now, this.aim[arm]);
-                    chargeSound(sl, sh);
-                    return true;
-                }
-            }
-
-            return false;
-        } else {
-            return false;
-        }
+    private static Vec3 limit(Vec3 sh, Vec3 fwd, Vec3 target) {
+        Vec3 to = target.subtract(sh);
+        Vec3 left = new Vec3(fwd.z, 0, -fwd.x);
+        double yaw = RayLimits.bearing(to.dot(fwd), to.dot(left));
+        double pitch = RayLimits.elevation(to.y, Math.hypot(to.x, to.z));
+        // A close aim point must never reverse the beam behind its 34.56-block muzzle.
+        double distance = Math.max(36, to.length());
+        Vec3 flat = fwd.scale(Math.cos(yaw)).add(left.scale(Math.sin(yaw)));
+        return sh.add(flat.scale(distance * Math.cos(pitch))).add(0, distance * Math.sin(pitch), 0);
     }
 
-    public boolean pilotCanFire() {
-        return this.e.pilotTarget() != null;
+    void pilotFire(ServerPlayer player, int arm) {
+        if (arm < 0 || arm > 1 || !e.validPilot(player)) return;
+        ServerLevel sl = player.serverLevel();
+        long now = sl.getGameTime();
+        if (!RayLimits.ready(now, start[arm], start[1 - arm], Math.max(next[arm], sharedReady))) {
+            player.displayClientMessage(Component.translatable("tripode.pilot.cooling"), true);
+            return;
+        }
+        Vec3 at = e.pilotTarget();
+        Vec3 hull = e.hullCenter().add(0, e.bodyLift(), 0);
+        Vec3 fwd = TripodEntity.forward(e.getYRot());
+        Vec3 sh = shoulder(hull, fwd, new Vec3(fwd.z, 0, -fwd.x), new Vec3(0, 1, 0), arm);
+        if (at == null || !inFront(sh, fwd, at)) {
+            player.displayClientMessage(Component.translatable("tripode.pilot.angle"), true);
+            return;
+        }
+        start[arm] = now;
+        next[arm] = now + RayLimits.RELOAD;
+        sharedReady = now + RayLimits.SHARED;
+        e.syncShared(sharedReady);
+        manual[arm] = true;
+        atMob[arm] = false;
+        target[arm] = -1;
+        miss[arm] = Vec3.ZERO;
+        aim[arm] = limit(sh, fwd, at);
+        side[arm] = null;
+        e.setRay(arm, (int)now, aim[arm]);
+        e.syncReady(arm, next[arm]);
+        chargeSound(sl, sh);
     }
 
     public static double armPhase(long now, int rayStart) {
@@ -342,7 +351,7 @@ public final class HeatRay {
         if (t >= 170L || t < 0L) {
             return 0.0;
         } else if (t < 40L) {
-            return t / 40.0;
+            return Math.max(0.001, t / 40.0);
         } else {
             return t < 130L ? 1.0 + (t - 40L) / 90.0 : 2.0 + (t - 40L - 90L) / 40.0;
         }
@@ -456,8 +465,11 @@ public final class HeatRay {
 
     private void fire(ServerLevel sl, Vec3 sh, Vec3 at, int t, double reach) {
         Vec3 em = emitter(sh, at);
-        Vec3 dir = at.subtract(em).normalize();
+        Vec3 dir = at.subtract(e.pilot() == null ? em : sh).normalize();
         Vec3 far = em.add(dir.scale(reach));
+        if (e.pilot() != null && sl.clip(new ClipContext(sh, em, Block.COLLIDER, Fluid.NONE, e)).getType() == Type.BLOCK) {
+            em = sh;
+        }
         BlockHitResult hit = sl.clip(new ClipContext(em, far, Block.COLLIDER, Fluid.NONE, this.e));
         Vec3 end = hit.getType() == Type.BLOCK ? hit.getLocation() : far;
 
@@ -488,6 +500,7 @@ public final class HeatRay {
             sl.sendParticles(ParticleTypes.LARGE_SMOKE, end.x, end.y, end.z, 3, 0.8, 0.8, 0.8, 0.03);
             if (t % 4 == 0) {
                 sl.explode(this.e, null, SPARE_TRIPOD, end.x, end.y, end.z, 2.4F, !e.personal(), ExplosionInteraction.MOB);
+                if (e.personal()) RayFire.ignite(sl, end, e);
             }
         }
     }

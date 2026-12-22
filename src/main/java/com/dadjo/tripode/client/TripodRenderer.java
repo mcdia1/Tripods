@@ -664,7 +664,7 @@ public class TripodRenderer extends EntityRenderer<TripodEntity> {
                         hunted |= e.huntId(k) == camId && e.huntTime(k, pt) > 4.15 && e.huntTime(k, pt) < 7.3;
                     }
 
-                    boolean victimView = (camId == e.grabVictimId() || hunted) && mc.options.getCameraType().isFirstPerson();
+                    boolean victimView = (camId == e.grabVictimId() || camId == e.liftRider() || hunted) && mc.options.getCameraType().isFirstPerson();
                     Vec3 cam = this.entityRenderDispatcher.camera.getPosition();
                     long tDraw = 0L;
                     long tCull0 = MeshModel.cullNanos;

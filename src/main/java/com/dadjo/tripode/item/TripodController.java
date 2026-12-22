@@ -35,7 +35,9 @@ public final class TripodController extends LinkItem {
             if (id == null || !(level.getEntity(id) instanceof TripodEntity t)) {
                 tell(player, "missing");
             } else if (t.ownerUUID() == null) {
-                tell(player, t.select(player, stack, true));
+                String result = t.select(player, stack, true);
+                if ("bound".equals(result) && t.lift.reserve(player, stack)) result = "boarding";
+                tell(player, result);
             } else if (t.toggleAI(player, stack)) {
                 tell(player, t.standby() ? "standby" : "autonomous");
             } else {
@@ -56,8 +58,10 @@ public final class TripodController extends LinkItem {
             tell(player, "ambiguous");
         } else if (controller && (!t.getUUID().equals(id) || !t.isOwner(player) || !t.standby())) {
             tell(player, t.select(player, stack, false));
-        } else if (!link(player, t)) {
-            tell(player, "denied");
+        } else if (t.lift.reserve(player, stack)) {
+            tell(player, "boarding");
+        } else {
+            tell(player, t.isOwner(player) && t.standby() ? "obstructed" : "denied");
         }
     }
 

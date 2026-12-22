@@ -42,7 +42,7 @@
     "tripode.liaison.etablie":  "Link established",
     "tripode.liaison.coupee":  "Link lost",
     "tripode.liaison.aucun":  "No tripod in range",
-    "tripode.pilot.controls":  "W: WALK    CLICK: FIRE    RIGHT CLICK / WHEEL: WEAPON    SPACE: HORN    SHIFT: CUT LINK",
+    "tripode.pilot.controls":  "WASD Move    %1$s/%2$s Turn    L/R Fire arms    Wheel Weapon    Space Horn    Shift Lower",
     "tripode.pilot.link":  "NEURAL LINK ESTABLISHED",
     "tripode.pilot.angle":  "OUT OF ANGLE",
     "tripode.pilot.weapon.ray":  "WEAPON: RAY",
@@ -121,5 +121,17 @@
     "tripode.control.ambiguous":  "Multiple tripods overlap. Move under just one or use a controller with a selection.",
     "tripode.control.standby":  "AI paused. Tripod on standby.",
     "tripode.control.autonomous":  "Autonomous operation resumed.",
-    "tripode.control.clear":  "Choose open ground with build permission, 55 loaded blocks around you and clear space above."
+    "tripode.control.clear":  "Choose open ground with build permission, 55 loaded blocks around you and clear space above.",
+    "tripode.pilot.bearing":  "HULL",
+    "tripode.pilot.sight":  "AIM",
+    "tripode.pilot.shared":  "INTERLOCK",
+    "key.categories.tripode":  "Tripod piloting",
+    "key.tripode.turn_left":  "Turn hull left",
+    "key.tripode.turn_right":  "Turn hull right",
+    "tripode.control.boarding":  "Identification in progress. Stay in place and keep the controller in hand.",
+    "tripode.control.obstructed":  "Cannot board. Check clearance and your current state.",
+    "tripode.lift.blocked":  "No safe descent. Move the tripod and press Shift again.",
+    "tripode.lift.cancel":  "Boarding canceled. Tentacles retracting.",
+    "tripode.lift.down":  "Lowering you to clear ground nearby.",
+    "block.tripode.ray_fire":  "Heat ray fire"
 }
