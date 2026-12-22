@@ -1,0 +1,36 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="tripode"
+version="0.5.3"
+displayName="Le Tripode"
+description='''
+Une machine geante sur trois pattes, a la marche entierement procedurale.
+'''
+
+[[dependencies.tripode]]
+    modId="neoforge"
+    type="required"
+    versionRange="[21.1,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.tripode]]
+    modId="minecraft"
+    type="required"
+    versionRange="[1.21.1]"
+    ordering="NONE"
+    side="BOTH"
+
+# Lambent: finer light for the lamps (optional: without it, the classic lighting)
+[[dependencies.tripode]]
+    modId="lambent"
+    type="optional"
+    versionRange="[0.5.0,)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[accessTransformers]]
+file="META-INF/accesstransformer.cfg"

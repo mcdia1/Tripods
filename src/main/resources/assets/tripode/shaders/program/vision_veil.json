@@ -1,0 +1,22 @@
+{
+  "vertex": "tripode:vision_ray",
+  "fragment": "tripode:vision_veil",
+  "attributes": ["Position"],
+  "samplers": [
+  ],
+  "uniforms": [
+    { "name": "InvViewProj", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },
+    { "name": "FarPlane", "type": "float", "count": 1, "values": [512.0] },
+    { "name": "NearOriginA", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
+    { "name": "NearOriginB", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
+    { "name": "FarOriginA", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
+    { "name": "FarOriginB", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
+    { "name": "NearScale", "type": "float", "count": 1, "values": [0.02] },
+    { "name": "FarScale", "type": "float", "count": 1, "values": [0.005] },
+    { "name": "CamHeight", "type": "float", "count": 1, "values": [2.0] },
+    { "name": "Density", "type": "float", "count": 1, "values": [0.03] },
+    { "name": "Falloff", "type": "float", "count": 1, "values": [0.09] },
+    { "name": "Haze", "type": "float", "count": 1, "values": [0.003] },
+    { "name": "Patches", "type": "float", "count": 1, "values": [0.75] }
+  ]
+}

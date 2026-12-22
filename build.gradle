@@ -1,0 +1,33 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+
+group = 'com.dadjo.tripode'
+version = '0.5.3'
+base.archivesName = 'tripode-neoforge-1.21.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = '21.1.268'
+    runs {
+        client { client() }
+        server { server(); programArgument '--nogui' }
+    }
+    mods {
+        tripode { sourceSet sourceSets.main }
+    }
+}
+
+// Lambent is optional. Only its referenced signatures are needed during compilation.
+sourceSets.create('lambentApi')
+neoForge.addModdingDependenciesTo(sourceSets.lambentApi)
+dependencies {
+    compileOnly sourceSets.lambentApi.output
+}
+
+sourceSets.main.resources.exclude 'META-INF/MANIFEST.MF'
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

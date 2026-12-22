@@ -1,0 +1,77 @@
+{
+  "horn": {
+    "sounds": [
+      { "name": "tripode:horn1", "stream": true, "attenuation_distance": 512 },
+      { "name": "tripode:horn2", "stream": true, "attenuation_distance": 512 },
+      { "name": "tripode:horn3", "stream": true, "attenuation_distance": 512 },
+      { "name": "tripode:horn4", "stream": true, "attenuation_distance": 512 },
+      { "name": "tripode:horn5", "stream": true, "attenuation_distance": 512 },
+      { "name": "tripode:horn6", "stream": true, "attenuation_distance": 512 }
+    ]
+  },
+  "stomp": {
+    "sounds": [
+      { "name": "tripode:stomp1" },
+      { "name": "tripode:stomp2" },
+      { "name": "tripode:stomp3" },
+      { "name": "tripode:stomp4" },
+      { "name": "tripode:stomp5" },
+      { "name": "tripode:stomp6" }
+    ]
+  },
+  "click": {
+    "sounds": [
+      { "name": "tripode:click1" },
+      { "name": "tripode:click2" }
+    ]
+  },
+  "scream": { "sounds": [ { "name": "tripode:scream" } ] },
+  "cry": {
+    "sounds": [
+      { "name": "tripode:cry1" },
+      { "name": "tripode:cry2" },
+      { "name": "tripode:cry3" },
+      { "name": "tripode:cry4" },
+      { "name": "tripode:cry5" }
+    ]
+  },
+  "prowl": {
+    "sounds": [
+      { "name": "tripode:prowl1" },
+      { "name": "tripode:prowl2" }
+    ]
+  },
+  "hurt": {
+    "sounds": [
+      { "name": "tripode:hurt1" },
+      { "name": "tripode:hurt2" }
+    ]
+  },
+  "crawler_walk": { "sounds": [ { "name": "tripode:crawler_walk", "attenuation_distance": 40 } ] },
+  "tracker": { "sounds": [ { "name": "tripode:tracker" } ] },
+  "death": { "sounds": [ { "name": "tripode:death" } ] },
+  "stalker_spot": { "sounds": [ { "name": "tripode:stalker/spot", "attenuation_distance": 48 } ] },
+  "stalker_charge": { "sounds": [ { "name": "tripode:stalker/charge", "attenuation_distance": 40 } ] },
+  "stalker_hum": { "sounds": [ { "name": "tripode:stalker/hum", "attenuation_distance": 24 } ] },
+  "stalker_impact": {
+    "sounds": [
+      { "name": "tripode:stalker/impact1", "attenuation_distance": 40 },
+      { "name": "tripode:stalker/impact2", "attenuation_distance": 40 }
+    ]
+  },
+  "stalker_impact_wood": { "sounds": [ { "name": "tripode:stalker/impact_wood", "attenuation_distance": 40 } ] },
+  "stalker_step": {
+    "sounds": [
+      { "name": "tripode:stalker/step1", "attenuation_distance": 20 },
+      { "name": "tripode:stalker/step2", "attenuation_distance": 20 },
+      { "name": "tripode:stalker/step3", "attenuation_distance": 20 },
+      { "name": "tripode:stalker/step4", "attenuation_distance": 20 }
+    ]
+  },
+  "stalker_twitch": {
+    "sounds": [
+      { "name": "tripode:stalker/twitch1", "attenuation_distance": 24 },
+      { "name": "tripode:stalker/twitch2", "attenuation_distance": 24 }
+    ]
+  }
+}

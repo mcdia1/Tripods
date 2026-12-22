@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "B",
+    "P"
+  ],
+  "key": {
+    "B": { "item": "tripode:ampoule" },
+    "P": { "item": "tripode:blindage" }
+  },
+  "result": { "id": "tripode:lampe_torche", "count": 1 }
+}

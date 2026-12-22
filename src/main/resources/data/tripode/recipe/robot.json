@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "PSP",
+    "SCS",
+    "PSP"
+  ],
+  "key": {
+    "P": { "item": "tripode:blindage" },
+    "S": { "item": "tripode:servomoteur" },
+    "C": { "item": "tripode:noyau" }
+  },
+  "result": { "id": "tripode:robot", "count": 1 }
+}

@@ -1,0 +1,19 @@
+{
+  "vertex": "tripode:vision_ray",
+  "fragment": "tripode:vision_mist",
+  "attributes": ["Position"],
+  "samplers": [
+    { "name": "DepthSampler" },
+    { "name": "VeilSampler" }
+  ],
+  "uniforms": [
+    { "name": "InvViewProj", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },
+    { "name": "FarPlane", "type": "float", "count": 1, "values": [512.0] },
+    { "name": "DepthPlanes", "type": "float", "count": 3, "values": [0.1, 1024.05, 1023.95] },
+    { "name": "FogLow", "type": "float", "count": 3, "values": [0.36, 0.075, 0.065] },
+    { "name": "FogHigh", "type": "float", "count": 3, "values": [0.25, 0.04, 0.045] },
+    { "name": "Strength", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "FogNear", "type": "float", "count": 3, "values": [0.16, 0.05, 0.045] },
+    { "name": "LanternColor", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] }
+  ]
+}
