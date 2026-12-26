@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.dadjo.tripode'
-version = '0.5.5'
+version = '0.5.6'
 base.archivesName = 'tripode-neoforge-1.21.1'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 

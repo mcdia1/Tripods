@@ -1,0 +1,14 @@
+{
+  "unknown": 0.52,
+  "types": {
+    "minecraft:player": 0.93,
+    "minecraft:villager": 0.84,
+    "minecraft:wandering_trader": 0.84,
+    "minecraft:iron_golem": 0.24,
+    "minecraft:snow_golem": 0.08
+  },
+  "tags": {
+    "minecraft:undead": 0.34,
+    "minecraft:axolotl_hunt_targets": 0.68
+  }
+}

@@ -4,7 +4,7 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="tripode"
-version="0.5.5"
+version="0.5.6"
 displayName="Le Tripode"
 description='''
 Une machine geante sur trois pattes, a la marche entierement procedurale.

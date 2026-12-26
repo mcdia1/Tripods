@@ -61,11 +61,54 @@ public final class PilotClient {
     };
     static final KeyMapping[] KEYS = {
         key("stomp", GLFW.GLFW_KEY_F), key("lamps", GLFW.GLFW_KEY_L), key("scan", GLFW.GLFW_KEY_Z),
-        key("grab", GLFW.GLFW_KEY_G), key("orders", GLFW.GLFW_KEY_N), key("shield", GLFW.GLFW_KEY_J)
+        key("grab", GLFW.GLFW_KEY_G), key("orders", GLFW.GLFW_KEY_N), key("shield", GLFW.GLFW_KEY_J),
+        key("scanner", GLFW.GLFW_KEY_V), key("thermal", GLFW.GLFW_KEY_H)
     };
     private static final boolean[] down = new boolean[KEYS.length];
     private static byte direction, turn, action;
     private static int unit;
+    private static int scannerKeys;
+    private static boolean locked, probe, exiting, neutral;
+    private static float cabinYaw, cabinPitch;
+    private static CameraType previousView;
+    static int zoom = 1;
+
+    static boolean observing() {
+        return probe && piloted != null && piloted.scanner.active() && !piloted.isRemoved();
+    }
+
+    private static void closeProbe(Minecraft mc) {
+        ThermalRenderer.off();
+        zoom = 1;
+        if (probe && mc.player != null && eye != null && eye.level() == mc.level) {
+            mc.player.setYRot(cabinYaw);
+            mc.player.setXRot(cabinPitch);
+            mc.player.yRotO = cabinYaw;
+            mc.player.xRotO = cabinPitch;
+        }
+        probe = false;
+    }
+
+    private static void scannerView(Minecraft mc) {
+        if (locked && !piloted.scanner.busy()) {
+            neutral = true;
+            exiting = false;
+        }
+        locked = piloted.scanner.busy();
+        if (piloted.scanner.active() && !exiting) {
+            if (!probe) {
+                cabinYaw = mc.player.getYRot();
+                cabinPitch = mc.player.getXRot();
+                probe = true;
+            }
+        } else if (probe) closeProbe(mc);
+    }
+
+    @SubscribeEvent
+    public static void fov(net.neoforged.neoforge.client.event.ViewportEvent.ComputeFov event) {
+        if (observing() && event.getCamera().getEntity() == eye && event.usedConfiguredFov())
+            event.setFOV(2 * Math.toDegrees(Math.atan(Math.tan(Math.toRadians(37.5)) / zoom)));
+    }
 
     private static KeyMapping key(String name, int code) {
         return new KeyMapping("key.tripode." + name, DRIVING, InputConstants.Type.KEYSYM, code, "key.categories.tripode");
@@ -84,6 +127,15 @@ public final class PilotClient {
             drain(key);
             down[i] = mc.screen != null || key.isDown();
             if (!pressed || !active || action != 0 || mc.screen != null) continue;
+            if (i == 6) {
+                scannerKeys |= PilotCommand.TOGGLE;
+                if (locked) exiting = true;
+                continue;
+            }
+            if (locked || neutral) {
+                if (i == 7 && observing() && !exiting) ThermalRenderer.toggle();
+                continue;
+            }
             switch (i) {
                 case 0 -> action = PilotCommand.STOMP;
                 case 1 -> action = piloted.lampsOn() ? PilotCommand.LIGHT_OFF : PilotCommand.LIGHT_ON;
@@ -121,17 +173,25 @@ public final class PilotClient {
     @SubscribeEvent
     public static void onTick(Pre event) {
         Minecraft mc = Minecraft.getInstance();
+        scannerKeys = 0;
         TripodEntity was = piloted;
         piloted = null;
-        if (mc.level != null && mc.player != null) {
+        if (mc.level != null && mc.player != null && mc.player.isAlive()) {
             for (Entity e : mc.level.entitiesForRendering()) {
-                if (e instanceof TripodEntity t && t.isAlive() && t.pilotId() == mc.player.getId()) {
+                if (e instanceof TripodEntity t && t.isAlive() && !t.dying() && t.pilotId() == mc.player.getId()) {
                     piloted = t;
                 }
             }
         }
 
         if (piloted != was) {
+            closeProbe(mc);
+            locked = exiting = neutral = false;
+            if (was == null && piloted != null) previousView = mc.options.getCameraType();
+            if (piloted == null && previousView != null) {
+                mc.options.setCameraType(previousView);
+                previousView = null;
+            }
             direction = shot = 0;
             capsule = false;
             jumpNow = shiftNow = false;
@@ -145,6 +205,15 @@ public final class PilotClient {
             rightWas = mc.options.keyUse.isDown();
         }
         if (piloted == null) {
+            // Never replay a press from boarding or the previous scanner session.
+            if (mc.player != null && mc.level != null && KEYS[6].consumeClick()) {
+                for (Entity e : mc.level.entitiesForRendering()) {
+                    if (e instanceof TripodEntity t && t.liftRider() == mc.player.getId()) {
+                        mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("tripode.scanner.busy"), true);
+                        break;
+                    }
+                }
+            }
             if (eye != null) {
                 if (mc.getCameraEntity() == eye && mc.player != null) {
                     mc.setCameraEntity(mc.player);
@@ -160,7 +229,11 @@ public final class PilotClient {
             }
 
             linkedFor++;
-            Vec3 at = eyeOf(piloted);
+            boolean wasProbe = probe;
+            if (piloted.scanner.busy() && mc.screen instanceof PilotOrdersScreen) mc.setScreen(null);
+            actions(mc, was == piloted && mc.isWindowActive());
+            scannerView(mc);
+            Vec3 at = probe ? piloted.scanner.tip() : eyeOf(piloted);
             if (eye == null || eye.level() != mc.level) {
                 eye = new Marker(EntityType.MARKER, mc.level);
                 eye.setPos(at.x, at.y, at.z);
@@ -170,6 +243,11 @@ public final class PilotClient {
             eye.yo = eye.getY();
             eye.zo = eye.getZ();
             eye.setPos(at.x, at.y, at.z);
+            if (wasProbe != probe || was != piloted) {
+                eye.xo = at.x;
+                eye.yo = at.y;
+                eye.zo = at.z;
+            }
             if (mc.getCameraEntity() != eye) {
                 mc.setCameraEntity(eye);
             }
@@ -184,7 +262,6 @@ public final class PilotClient {
             drain(o.keySwapOffhand);
             drain(o.keyAdvancements);
             drain(o.keyPickItem);
-            actions(mc, was == piloted && mc.isWindowActive());
 
             // Consume the press queue before vanilla action handling. Ignore key-repeat while held.
             boolean left = o.keyAttack.consumeClick();
@@ -192,7 +269,7 @@ public final class PilotClient {
             drain(o.keyAttack);
             drain(o.keyUse);
             shot = 0;
-            if (mc.screen == null && was == piloted && action == 0) {
+            if (!locked && !neutral && scannerKeys == 0 && mc.screen == null && was == piloted && action == 0) {
                 if (left && !leftWas) shot = PilotCommand.FIRE;
                 else if (right && !rightWas && !capsule) shot = PilotCommand.RIGHT_FIRE;
             }
@@ -204,7 +281,7 @@ public final class PilotClient {
                 drain(k);
             }
 
-            if (!o.hideGui) PilotHud.tick(piloted);
+            if (!o.hideGui && !probe) PilotHud.tick(piloted);
         }
     }
 
@@ -222,19 +299,32 @@ public final class PilotClient {
         Minecraft mc = Minecraft.getInstance();
         if (piloted != null && mc.player != null) {
             boolean driving = mc.screen == null && mc.isWindowActive();
-            byte flags = driving ? shot : 0;
-            if (capsule) flags |= PilotCommand.CAPSULE;
-            if (driving && jumpNow && !jumpWas) flags |= PilotCommand.HORN;
-            if (driving && shiftNow && !shiftWas) flags = PilotCommand.LET_GO;
+            boolean body = driving && !locked && !neutral && scannerKeys == 0;
+            byte flags = body ? shot : 0;
+            if (body && capsule) flags |= PilotCommand.CAPSULE;
+            if (body && jumpNow && !jumpWas) flags |= PilotCommand.HORN;
+            if (driving && shiftNow && !shiftWas) {
+                flags = PilotCommand.LET_GO;
+                if (locked) exiting = true;
+                if (probe) {
+                    closeProbe(mc);
+                    Vec3 at = eyeOf(piloted);
+                    eye.setPos(at);
+                    eye.xo = at.x;
+                    eye.yo = at.y;
+                    eye.zo = at.z;
+                }
+            }
             jumpWas = jumpNow;
             shiftWas = shiftNow;
-            if (!driving) {
+            if (!body) {
                 action = 0;
                 unit = 0;
             }
             PilotInput in = new PilotInput(piloted.getId(), piloted.session(), ++sequence,
-                driving ? direction : PilotCommand.STOP, driving ? turn : (byte)0,
-                mc.player.getYRot(), mc.player.getXRot(), flags, action, unit);
+                body ? direction : PilotCommand.STOP, body ? turn : (byte)0,
+                mc.player.getYRot(), probe ? Math.clamp(mc.player.getXRot(), -89, 89) : mc.player.getXRot(),
+                flags, action, unit, piloted.scanner.session(), driving ? (byte)scannerKeys : 0);
             action = 0;
             unit = 0;
             PacketDistributor.sendToServer(in, new CustomPacketPayload[0]);
@@ -249,6 +339,18 @@ public final class PilotClient {
             turn = PilotCommand.turn(in.forwardImpulse, in.leftImpulse);
             jumpNow = in.jumping;
             shiftNow = in.shiftKeyDown;
+            Options o = Minecraft.getInstance().options;
+            if (probe && !exiting) {
+                if (in.up) scannerKeys |= PilotCommand.ADVANCE;
+                if (in.down) scannerKeys |= PilotCommand.REVERSE;
+                if (in.left) scannerKeys |= PilotCommand.PORT;
+                if (in.right) scannerKeys |= PilotCommand.STARBOARD;
+                if (in.jumping) scannerKeys |= PilotCommand.UP;
+                if (o.keySprint.isDown()) scannerKeys |= PilotCommand.DOWN;
+                if (o.keyUse.isDown()) scannerKeys |= PilotCommand.FINE;
+            }
+            if (neutral && !in.up && !in.down && !in.left && !in.right && !jumpNow
+                && !o.keyAttack.isDown() && !o.keyUse.isDown() && !o.keySprint.isDown()) neutral = false;
             in.forwardImpulse = 0.0F;
             in.leftImpulse = 0.0F;
             in.jumping = false;
@@ -263,7 +365,8 @@ public final class PilotClient {
         if (eye != null && event.getCamera().getEntity() == eye && mc.player != null) {
             float pt = (float)event.getPartialTick();
             event.setYaw(mc.player.getViewYRot(pt));
-            event.setPitch(mc.player.getViewXRot(pt));
+            float pitch = mc.player.getViewXRot(pt);
+            event.setPitch(probe ? Math.clamp(pitch, -89, 89) : pitch);
             event.setRoll(0.0F);
         }
     }
@@ -281,7 +384,10 @@ public final class PilotClient {
         if (piloted != null && Minecraft.getInstance().screen == null) {
             event.setCanceled(true);
             shot = 0;
-            capsule = !capsule;
+            if (observing()) {
+                if (event.getScrollDeltaY() > 0) zoom = Math.min(4, zoom * 2);
+                if (event.getScrollDeltaY() < 0) zoom = Math.max(1, zoom / 2);
+            } else if (!locked) capsule = !capsule;
         }
     }
 

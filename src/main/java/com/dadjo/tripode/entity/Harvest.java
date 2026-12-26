@@ -301,6 +301,10 @@ public final class Harvest {
             }
         }
 
+        if (t.scanner.busy()) {
+            if (t.feedId() >= 0) feed(sl, now);
+            return;
+        }
         this.feed(sl, now);
         if (now % 10L == 0L && this.caged.size() + this.busy() < 6) {
             int free = -1;

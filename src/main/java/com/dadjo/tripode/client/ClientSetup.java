@@ -36,6 +36,11 @@ public final class ClientSetup {
     }
 
     @SubscribeEvent
+    public static void thermalLayers(net.neoforged.neoforge.client.event.EntityRenderersEvent.AddLayers event) {
+        ThermalLayer.register(event);
+    }
+
+    @SubscribeEvent
     public static void registerPilotKeys(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
         for (var key : PilotClient.KEYS) event.register(key);
     }
@@ -65,6 +70,7 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void onShaders(RegisterShadersEvent event) throws IOException {
+        ThermalRenderer.shaders(event);
         event.registerShader(
             new ShaderInstance(event.getResourceProvider(), Ids.of("tripode", "spot_light"), DefaultVertexFormat.POSITION), s -> SpotLights.shader = s
         );
@@ -113,6 +119,7 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void onReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((ResourceManagerReloadListener) ThermalProfile::reload);
         event.registerReloadListener((ResourceManagerReloadListener) manager -> PilotHud.invalidateLids());
     }
 

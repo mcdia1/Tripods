@@ -605,7 +605,7 @@ public class TripodRenderer extends EntityRenderer<TripodEntity> {
                 boolean lit = litNow(e, pt);
                 double dead = e.dying() ? e.dyingTime(pt) : -1.0;
                 this.deadGlow = dead < 0.0 ? 1.0 : Math.max(0.0, 1.0 - dead / 2.2) * (0.6 + 0.4 * Math.sin(dead * 23.0));
-                r.offscreen = !InView.of(e);
+                r.offscreen = !InView.of(e) && !e.scanner.busy();
                 long t1 = Perf.start();
                 if (FILM) {
                     r.headTurns(TripodEntity.HEAD_PIVOT, 40.0, 22.0, 14.0);
@@ -628,7 +628,7 @@ public class TripodRenderer extends EntityRenderer<TripodEntity> {
 
                     Vec3 o = e.getPosition(pt);
                     int overlay = OverlayTexture.NO_OVERLAY;
-                    boolean inside = e == PilotClient.piloted();
+                    boolean inside = e == PilotClient.piloted() && !PilotClient.observing();
                     int lod = detail(this.entityRenderDispatcher.camera.getPosition().distanceTo(r.hull));
                     VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
                     LinkBuffers.begin(RenderType.entityCutoutNoCull(TEXTURE));
@@ -671,8 +671,19 @@ public class TripodRenderer extends EntityRenderer<TripodEntity> {
                     long tCull0 = MeshModel.cullNanos;
                     int nSeg = 0;
 
+                    boolean manual = e.scanner.crouch() == 1;
+                    boolean localProbe = e == PilotClient.piloted() && PilotClient.observing();
+                    Vec3[] cable = manual ? ScannerRenderer.chain(e.scanner, pt) : null;
                     for (int ci = 0; ci < r.tent.length; ci++) {
-                        Vec3[] chain = r.tent[ci];
+                        boolean scanner = manual && ci == TripodRig.SCANNER;
+                        Vec3[] chain = scanner ? cable : r.tent[ci];
+                        // Wind in the idle hanging chain before feeding out the path-controlled one.
+                        if (!scanner && ci == TripodRig.SCANNER && e.scanner.crouch() > 0 && chain[0] != null) {
+                            int count = Math.max(1, 1 + (int)Math.ceil(16 * (1 - e.scanner.crouch())));
+                            chain = java.util.Arrays.copyOf(chain, count);
+                            if (count > 1 && chain[count - 1] != null)
+                                chain[count - 1] = chain[count - 2].lerp(chain[count - 1], 16 * (1 - e.scanner.crouch()) - (count - 2));
+                        }
                         boolean head = r.huntingNow(ci);
                         int step = 1;
 
@@ -684,9 +695,10 @@ public class TripodRenderer extends EntityRenderer<TripodEntity> {
 
                             if (chain[ix] != null
                                 && chain[j] != null
+                                && (!scanner || !localProbe || chain[j].distanceToSqr(cam) > .25)
                                 && ViewCone.sees(chain[ix], chain[j], 2.0)
                                 && (!victimView || !(chain[ix].distanceTo(cam) < 2.2) && !(chain[j].distanceTo(cam) < 2.2))) {
-                                float shrink = head ? 0.85F - 0.55F * ix / chain.length : 1.0F - ix * 0.05F;
+                                float shrink = scanner ? .14F : head ? 0.85F - 0.55F * ix / chain.length : 1.0F - ix * 0.05F;
                                 Vec3 a = chain[ix];
                                 Vec3 b = chain[j];
                                 double dx = b.x - a.x;
@@ -900,7 +912,10 @@ public class TripodRenderer extends EntityRenderer<TripodEntity> {
 
                     Perf.add("draw.glows", tx);
                     tx = Perf.start();
-                    ScanGun.draw(ps, buffers, o, r, e.scanTime(pt), light);
+                    if (manual) {
+                        if (!localProbe && cable.length > 0)
+                            ScanGun.drawManual(ps, buffers, o, r, cable, e.scanner, light);
+                    } else ScanGun.draw(ps, buffers, o, r, e.scanTime(pt), light);
                     ScanGun.drawSmall(ps, buffers, o, r, light);
 
                     for (int ix = 0; ix < 3; ix++) {

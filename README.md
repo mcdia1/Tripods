@@ -1,14 +1,46 @@
-# Le Tripode 0.5.5
+# Le Tripode 0.5.6
 
 本仓库从 `tripode-neoforge-1.21.1-0.5.3.jar` 恢复了 Minecraft 1.21.1 的 NeoForge Mod 工程。使用 Vineflower 1.11.1 反编译，并修复了泛型推断、局部变量作用域和反射返回值转换等问题。原有注释、部分局部变量名和作者的构建配置无法从字节码完整恢复。
 
-## 0.5.5 · 创造模式出场演出和全向热射线
+## 0.5.6 · 手动扫描触手与热成像
 
-[下载 0.5.5 JAR](releases/tripode-neoforge-1.21.1-0.5.5.jar) · Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21
+[下载 0.5.6 JAR](releases/tripode-neoforge-1.21.1-0.5.6.jar) · Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21
+
+驾驶输入协议已更新。客户端和服务端都需要 0.5.6，请在 mods 目录只保留一个 tripode JAR。SHA-256 为 `e2d8784cd8b1dffe8d6e256de9a262eb8b4d325bf4ff93b2a14ac4d1042010af`。
+
+### 驾驶员侦察
+
+机体落脚停稳后按 **V**。正常部署约 5.5 秒，依次制动、半蹲并展开机腹探头。平地默认降低 32 格、前倾 7°。坡地会缩小下蹲幅度，支撑、关节或空间不足时会取消部署。G 抓持、踩踏或发射胶囊时请先结束动作。
+
+| 默认操作 | 探头模式 |
+| --- | --- |
+| 鼠标、W / S | 自由观察，俯仰限制在 ±89°。W 沿视线前进，S 沿原路径后退并返还长度 |
+| A / D、空格 / Ctrl | 相对镜头水平侧移、竖直上升或下降。下降沿用疾跑键 |
+| 按住右键 | 速度从每秒 5 格降至 1.5 格 |
+| 滚轮、H、F1 | 1×、2×、4× 变焦，切换原画和热成像，隐藏或恢复界面 |
+| 再按 V | 立即回到驾驶舱。部署途中可取消，回收、折叠和起身期间重复按键无效 |
+| Shift | 请求退出，待机体站稳后按原下机流程寻找安全落点 |
+
+总长 96 格，包含最初伸出的 10 格。探头半径 0.30 格，只能进入驾驶员已同步的区块。满长回收约 8 秒，另需 1.5 秒折叠和 3.5 秒起身。若途中有人关门，机体会等待通路恢复，连续受阻 5 秒后撤销外露机构并起身。机体不会为回收拆墙。机体站稳并松开移动和开火键后可重新驾驶。
+
+侦察期间暂停机身移动、转向、鸣笛、武器、抓放和新增自动捕获。已经关押的目标仍在笼中，进行中的捕获和进食可以完成。探头只负责观察，Z 标记和 AI 扫描沿用原功能。服务端逐刻校验输入，按路径前缀同步增量，开始追踪和切换阶段时发完整快照，每 40 刻校正一次。驾驶员离线时存续机体继续回收，存档重载时恢复站姿。
+
+### 热成像与兼容性
+
+默认使用 75° 原画视场角。热成像只对驾驶员生效，按生物当前模型、纹理透明度和场景深度生成热源遮罩。玻璃单独写入遮挡深度。水、冰雪、火焰和岩浆的材质识别范围为探头周围 32 格，更远处的环境使用冷色背景。远处生物另查沿途玻璃，区块数据不完整时跳过高亮。使用自定义渲染器且没有标准生物图层的模组实体可能缺少热影。
+
+资源包可覆盖 [thermal_profiles.json](src/main/resources/assets/tripode/thermal_profiles.json)。热值范围为 0 至 1，按燃烧状态、实体类型、标签、物种和未知实体默认值依次判定。启用外部光影包、着色器加载失败或深度不可用时会提示并退回原画。每 120 帧在调试日志中记录世界渲染阶段的平均耗时、额外帧缓冲估计字节数和参与遮罩的模型数量。实际帧率、显存和兼容性需要游戏内验证。
+
+### 0.5.6 待手测
+
+- [ ] 平地、斜坡、低净空下检查足点、乘员、驾驶舱、灯光和机腹挂点。各阶段连按 V，确认取消与解锁时机。
+- [ ] 经过一格窗口、双直角、交叉路径和地下楼梯，测试 96 格上限、区块边界、回退改向及 5 秒内外两种封路情况。
+- [ ] 暗室比较白墙、动物、亡灵、玩家、火焰和岩浆。用实墙、半遮挡和玻璃核对轮廓与遮挡。
+- [ ] 反复切换 H、变焦、F1，调整分辨率、重载资源，分别测试原版渲染、Sodium、Iris 和光影包下的降级与帧耗时。
+- [ ] 双客户端中途加入、断线、死亡、切维度、机体销毁、重新加载存档。检查驾驶视角恢复、机械动作同步及 Shift 安全下放。
+- [ ] 回归原有 AI 扫描、Z、G、双臂热射线、探照灯、自动捕猎和上下机，确认侦察不会触发集火。
 
 **出场会破坏地形。** 地裂从点击位置向外延伸约 42 格，机甲会挖开中央竖井。建议先备份存档，并在远离建筑的位置试用。生成器允许在斜坡、狭小空间和其他机甲附近使用，地形高差或障碍物可能导致腿部穿模、机甲重叠或登机受阻。
-
-客户端和服务端均请更新至 0.5.5，在 `mods` 中只保留一个 `tripode` JAR。SHA-256 为 `919e3994d62806fb92a4ac870860aff3bc619617e8cce1ab0f8a160c75df5e70`。
 
 ### 从地面登机
 
@@ -39,11 +71,11 @@
 | J | 手动开关护盾。击穿恢复倒计时独立运行，切换不会跳过恢复。关盾不取消绑定者保护 |
 | 空格 / Shift | 鸣笛 / 触手下放 |
 
-F、L、Z、G、N、J 可在按键设置的三足机甲驾驶分类中重绑。HUD 使用原合批流程，显示开关状态、双臂冷却、扫描方向和客户端已加载的本机爬行者编号。隐藏 HUD 不改变灯光和战斗逻辑。
+F、L、Z、G、N、J、V、H 可在按键设置的三足机甲驾驶分类中重绑。HUD 使用原合批流程，显示开关状态、双臂冷却、扫描方向和客户端已加载的本机爬行者编号。隐藏 HUD 不改变灯光和战斗逻辑。
 
 ### 捕猎、协同和阵营
 
-- 驾驶中保留自动捕获、关押与喂食击杀。手动 G 使用单独的触手，拒绝友方、正在登机的玩家、已有乘骑关系或已被关押的目标。下机、断线、损毁或目标失效时解除手动束缚。安全落点不可用时尝试缓降，请避开虚空。
+- 普通驾驶中保留自动捕获、关押与喂食击杀。手动 G 使用单独的触手，拒绝友方、正在登机的玩家、已有乘骑关系或已被关押的目标。下机、断线、损毁或目标失效时解除手动束缚。安全落点不可用时尝试缓降，请避开虚空。
 - 所有者在上下机和驾驶之外，以近战或投射物对合法存活目标造成伤害，离目标最近的同维度、已加载且自主运行的绑定机甲会优先锁敌。每次有效命中刷新最长 60 秒的锁定。目标死亡、离开加载范围、变为友方或驾驶状态改变时解除。待机机甲不主动攻击。
 - 按目标到机甲中轴的**水平距离**分流。超过 120 格时转向并用热射线扫射，超出射程时先接近。120 格及以内对可抓取的目标使用自动触手、囚笼和喂食流程。墙体、囚笼容量、脱困与冷却仍会影响执行。载具、非生物、盔甲架、其他三足机甲、凋灵和末影龙等不进入触手囚笼。
 - 本人、同一所有者的单位、驯养宠物和同队玩家享有友方保护，玩家间遵循服务器 PvP 限制。集火要求明确敌对关系，不能凭扫描将中立目标转为敌人。指挥时同时核对母机和所有者，即使两台机甲属于同一人，也不能交叉下令。驻守会防御附近敌人，停火清除目标，召回的单位返回机体附近后钻地撤离。
@@ -72,11 +104,12 @@ F、L、Z、G、N、J 可在按键设置的三足机甲驾驶分类中重绑。H
 
 ### 离线核验
 
-成品通过 3,333 项驾驶输入、AI 射界、驾驶瞄准、冷却及升降曲线断言，49 项所有权、模式、距离和阵营规则断言，以及 192 组 HUD 遮罩离屏对照。已核对 173 份资源、39 个原始 OGG 文件和中英法生成器提示。成品中的 `Invasion.class` 与 0.5.4 逐字节一致。
+本次仅进行离线验证，未启动 Minecraft。0.5.6 成品通过 48,848 项扫描路径与取消逻辑断言、3,333 项驾驶与射界断言、49 项所有权及模式断言和 192 组 HUD 遮罩离屏对照。随机路径的最大逆向采样误差约 3.64×10⁻¹² 格，此值只描述折线算法。两组着色器通过 Mesa 离屏编译与链接，并用合成输入核对色带。已核对 62 份 JSON、四种语言的提示和 39 个原始 OGG，入侵与热射线类和 0.5.5 逐字节一致。
 
 ```sh
-jarfile=releases/tripode-neoforge-1.21.1-0.5.5.jar
-javac --release 21 -cp "$jarfile" -d build/offline-checks src/test/java/com/dadjo/tripode/client/LidsCheck.java src/test/java/com/dadjo/tripode/entity/TripodControlCheck.java src/test/java/com/dadjo/tripode/entity/PilotCheck.java
+jarfile=releases/tripode-neoforge-1.21.1-0.5.6.jar
+javac --release 21 -cp "$jarfile" -d build/offline-checks src/test/java/com/dadjo/tripode/client/LidsCheck.java src/test/java/com/dadjo/tripode/entity/TripodControlCheck.java src/test/java/com/dadjo/tripode/entity/PilotCheck.java src/test/java/com/dadjo/tripode/entity/ScannerCheck.java
+java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.entity.ScannerCheck
 java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.entity.PilotCheck
 java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.entity.TripodControlCheck
 java -cp "build/offline-checks:$jarfile" -Dtripode.hud.batchOnly=true com.dadjo.tripode.client.LidsCheck
@@ -84,6 +117,8 @@ java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.client.LidsCheck
 ```
 
 ## 历史版本
+
+[下载 0.5.5 JAR](releases/tripode-neoforge-1.21.1-0.5.5.jar) · [0.5.5 操作说明及验证记录](https://github.com/mcdia1/Tripods/blob/8e3d387bf797aeb282d826f0e1fca1896b52548f/README.md)
 
 [下载 0.5.4 JAR](releases/tripode-neoforge-1.21.1-0.5.4.jar) · [0.5.4 操作说明及验证记录](https://github.com/mcdia1/Tripods/blob/b45bd4cda2e77d73f53ea4fead61b413e81419a6/README.md)
 
@@ -226,7 +261,7 @@ java -cp "build/offline-checks:$jarfile" com.dadjo.tripode.client.LidsCheck
 ./gradlew jar
 ```
 
-Windows 使用 `gradlew.bat jar`。工程使用 Gradle 8.12.1、ModDevGradle 2.0.151 和 NeoForge 21.1.268。输出文件为 `build/libs/tripode-neoforge-1.21.1-0.5.5.jar`。安装时只保留一个版本的 `tripode`，避免与原 JAR 重复加载。
+Windows 使用 `gradlew.bat jar`。工程使用 Gradle 8.12.1、ModDevGradle 2.0.151 和 NeoForge 21.1.268。输出文件为 `build/libs/tripode-neoforge-1.21.1-0.5.6.jar`。安装时只保留一个版本的 `tripode`，避免与原 JAR 重复加载。
 
 ## 目录
 

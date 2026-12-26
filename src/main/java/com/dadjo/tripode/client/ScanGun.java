@@ -77,6 +77,19 @@ final class ScanGun {
         return a;
     }
 
+    static void drawManual(PoseStack ps, MultiBufferSource buffers, Vec3 origin, TripodRig rig, Vec3[] chain,
+                           com.dadjo.tripode.entity.ManualScanner scanner, int light) {
+        if (scanner.arm() <= .001) return;
+        Vec3 dir = Vec3.directionFromRotation(scanner.pitch(), scanner.yaw());
+        Vec3 side = dir.cross(new Vec3(0, 1, 0)).normalize();
+        double size = .115;
+        int last = chain.length - 1;
+        // Frame.on(2.7) is the optical centre. Keep it exactly on the authoritative tip.
+        Vec3 housing = chain[last].subtract(dir.scale(LENS_Z * size));
+        Aim a = aim(chain, last, housing, dir, side, size, scanner.arm(), 0, -1, rig.time());
+        draw(ps, buffers, origin, a, scanner.arm(), 0, 0, 0, rig.time(), light);
+    }
+
     static void drawSmall(PoseStack ps, MultiBufferSource buffers, Vec3 o, TripodRig r, int light) {
         Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
 

@@ -51,6 +51,7 @@ public final class PilotHud {
                 o.keyLeft.getTranslatedKeyMessage(), o.keyRight.getTranslatedKeyMessage()).getString();
             StringBuilder help = new StringBuilder();
             for (var key : PilotClient.KEYS) {
+                if (key == PilotClient.KEYS[7]) continue;
                 if (!help.isEmpty()) help.append("    ");
                 help.append(key.getTranslatedKeyMessage().getString()).append(' ').append(tr(key.getName()));
             }
@@ -89,6 +90,10 @@ public final class PilotHud {
     }
 
     private static void draw(HudCanvas g, Minecraft mc, TripodEntity t, float pt) {
+        if (PilotClient.observing()) {
+            ScannerHud.draw(g, mc, t);
+            return;
+        }
         int vw = g.width;
         int vh = g.height;
         float time = PilotClient.linkedFor + pt;
@@ -126,6 +131,7 @@ public final class PilotHud {
             g.centerText(f, controls, vw / 2, vh - 22, 0.6F, argb(15916232, a / 2));
         }
 
+        if (t.scanner.busy()) ScannerHud.status(g, mc, t);
         if (t.hurtTime > 0) {
             g.fill(0, 0, vw, vh, argb(14690332, t.hurtTime * 9));
         }

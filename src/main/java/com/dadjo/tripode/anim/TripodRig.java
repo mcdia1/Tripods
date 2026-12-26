@@ -406,12 +406,13 @@ public final class TripodRig {
         }
 
         this.smoothUp = this.smoothUp.lerp(upT, k(dt, 2.5)).normalize();
-        this.up = this.smoothUp;
-        double r = Math.toRadians(this.yaw);
+        double lock = e.scanner.crouch();
+        this.up = this.smoothUp.lerp(new Vec3(0, 1, 0), lock).normalize();
+        double r = Math.toRadians(this.yaw + Mth.wrapDegrees(e.getYRot() - this.yaw) * lock);
         Vec3 f = new Vec3(-Math.sin(r), 0.0, Math.cos(r));
         this.fwd = f.subtract(this.up.scale(f.dot(this.up))).normalize();
         this.left = this.up.cross(this.fwd);
-        this.hull = base.add(this.sway).add(0.0, this.bob + breathe - this.crouch, 0.0);
+        this.hull = base.add(this.sway).add(0.0, this.bob + breathe - this.crouch, 0.0).lerp(base, lock);
         if (e.dying()) {
             this.hull = this.hull.add(this.deathShudder(e.dyingTime(pt))).add(this.deathSlide);
         }
@@ -603,6 +604,8 @@ public final class TripodRig {
             double pitchWant = Mth.clamp(
                 Math.asin(Mth.clamp(wy, -1.0, 1.0)) - Math.atan2(rest.y, Math.hypot(rest.x, rest.z)), -this.headPitchDown, this.headPitchUp
             );
+            yawWant *= 1 - e.scanner.crouch();
+            pitchWant = Mth.lerp(e.scanner.crouch(), pitchWant, Math.toRadians(-7));
             boolean fresh = this.lampDir == null;
             double kk = fresh ? 1.0 : k(dt, served ? 4.5 : 1.6);
             this.headYaw = this.headYaw + (yawWant - this.headYaw) * kk;

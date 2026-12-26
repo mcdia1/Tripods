@@ -49,6 +49,7 @@ public final class Belly {
     }
 
     public static double[] socket(int c) {
+        if (c == 5) return com.dadjo.tripode.entity.ManualScanner.mount();
         float s = 1.6F;
         if (c >= SOCKET_ANGLES.length) {
             int k = c - SOCKET_ANGLES.length;
