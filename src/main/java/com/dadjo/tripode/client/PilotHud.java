@@ -1,12 +1,12 @@
 package com.dadjo.tripode.client;
 
 import com.dadjo.tripode.entity.HeatRay;
+import com.dadjo.tripode.entity.RayLimits;
 import com.dadjo.tripode.net.PilotCommand;
 import com.dadjo.tripode.entity.TripodEntity;
 import com.mojang.blaze3d.platform.Window;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -15,12 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.ClipContext.Block;
-import net.minecraft.world.level.ClipContext.Fluid;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.HitResult.Type;
 
 public final class PilotHud {
     private static final int BLOOD = 14690332;
@@ -29,13 +24,10 @@ public final class PilotHud {
     private static final int DARK = 655875;
     private static final List<PilotHud.Life> life = new ArrayList<>();
     private static final double SENSE = 64.0;
-    private static int lifeCount;
-    private static boolean canFire;
     private static PilotLids lids;
     private static String systems = "", controls = "", actions = "", scan = "";
     private static int[] units = new int[0];
     private static Vec3 marked = Vec3.ZERO;
-    private static final boolean[] inArc = new boolean[2];
 
     private PilotHud() {
     }
@@ -43,7 +35,6 @@ public final class PilotHud {
     static void tick(TripodEntity t) {
         Minecraft mc = Minecraft.getInstance();
         life.clear();
-        lifeCount = 0;
         if (mc.level != null && mc.player != null) {
             units = t.units();
             marked = t.markPosition();
@@ -72,30 +63,17 @@ public final class PilotHud {
             for (Entity e : mc.level.entitiesForRendering()) {
                 if (e instanceof LivingEntity && !(e instanceof TripodEntity) && e.isAlive() && e != mc.player) {
                     Vec3 to = e.position().subtract(c);
-                    double d = Math.hypot(to.x, to.z);
-                    boolean you = e == mc.player;
-                    if (!(d > 64.0) || you) {
-                        if (!you) {
-                            lifeCount++;
-                        }
-
-                        life.add(new PilotHud.Life((float)(-to.dot(left) / 64.0), (float)(to.dot(fwd) / 64.0), you));
+                    if (to.horizontalDistanceSqr() <= SENSE * SENSE) {
+                        life.add(new Life((float)(-to.dot(left) / SENSE), (float)(to.dot(fwd) / SENSE)));
                     }
                 }
             }
-
-            Camera camera = mc.gameRenderer.getMainCamera();
-            Vec3 from = camera.getPosition();
-            Vec3 look = new Vec3(camera.getLookVector());
-            BlockHitResult hit = mc.level.clip(new ClipContext(from, from.add(look.scale(260.0)), Block.COLLIDER, Fluid.NONE, mc.player));
-            Vec3 at = hit.getType() == Type.MISS ? from.add(look.scale(260.0)) : hit.getLocation();
-            Vec3 hull = t.hullCenter().add(0.0, t.bodyLift(), 0.0);
-            for (int arm = 0; arm < 2; arm++) {
-                Vec3 sh = HeatRay.shoulder(hull, fwd, left, new Vec3(0, 1, 0), arm);
-                inArc[arm] = HeatRay.inFront(sh, fwd, at);
-            }
-            canFire = inArc[0] || inArc[1];
         }
+    }
+
+    private static boolean ready(TripodEntity ship, int arm) {
+        return RayLimits.ready(ship.level().getGameTime(), ship.rayStart(arm), ship.rayStart(1 - arm),
+            Math.max(ship.rayReady(arm), ship.sharedReady()));
     }
 
     public static void render(GuiGraphics graphics, DeltaTracker delta) {
@@ -235,7 +213,8 @@ public final class PilotHud {
     private static void sigil(HudCanvas g, TripodEntity ship, int vw, int vh, int a, float time) {
         int cx = vw / 2;
         int cy = vh / 2;
-        boolean canFire = PilotClient.capsule() ? ship.syncedSent() < 3 && ship.syncedRaised() < 0 : PilotHud.canFire;
+        boolean canFire = PilotClient.capsule() ? ship.syncedSent() < 3 && ship.syncedRaised() < 0
+            : ready(ship, PilotCommand.LEFT_ARM) || ready(ship, PilotCommand.RIGHT_ARM);
         int colour = canFire ? argb(16742970, a) : argb(15916232, a / 2);
         int r = canFire ? 16 : 22;
         HudCurve.RING_40.draw(g, cx, cy, r, colour);
@@ -253,9 +232,6 @@ public final class PilotHud {
         }
 
         g.fill(cx - 1, cy - 1, cx + 2, cy + 2, colour);
-        if (!canFire && !PilotClient.capsule()) {
-            g.centerText(Minecraft.getInstance().font, tr("tripode.pilot.angle"), cx, cy + r + 26, 0.65F, argb(15916232, a / 2));
-        }
     }
 
     private static void weapon(HudCanvas g, Font f, TripodEntity t, int vw, int vh, int a) {
@@ -298,9 +274,10 @@ public final class PilotHud {
                 state = "tripode.pilot.cooling";
                 colour = argb(14690332, a * 2 / 3);
                 fill = 0;
-            } else if (phase == 0 && !inArc[arm]) {
-                state = "tripode.pilot.angle";
-                colour = argb(14690332, a);
+            } else if (phase == 0 && t.sharedReady() > now) {
+                state = "tripode.pilot.shared";
+                remaining = t.sharedReady() - now;
+                colour = argb(BONE, a * 2 / 3);
                 fill = 0;
             } else if (phase == 0.0) {
                 state = "tripode.pilot.ready";
@@ -376,18 +353,10 @@ public final class PilotHud {
             float k = d > 1.0F ? 1.0F / d : 1.0F;
             int x = cx + (int)(l.right * k * r);
             int y = cy - (int)(l.ahead * k * r);
-            if (l.you) {
-                int c = argb(15916232, a);
-                g.line(x, y - 5, x + 5, y, c);
-                g.line(x + 5, y, x, y + 5, c);
-                g.line(x, y + 5, x - 5, y, c);
-                g.line(x - 5, y, x, y - 5, c);
-            } else {
-                g.fill(x - 2, y - 2, x + 3, y + 3, argb(14690332, a));
-            }
+            g.fill(x - 2, y - 2, x + 3, y + 3, argb(BLOOD, a));
         }
 
-        g.text(f, tr("tripode.pilot.life") + "  " + lifeCount, cx - r, cy - r - 16, 0.65F, argb(15916232, a * 3 / 4));
+        g.text(f, tr("tripode.pilot.life") + "  " + life.size(), cx - r, cy - r - 16, 0.65F, argb(15916232, a * 3 / 4));
     }
 
     private static void heading(HudCanvas g, TripodEntity t, int vw, int a) {
@@ -424,6 +393,6 @@ public final class PilotHud {
         return Mth.clamp(alpha, 0, 255) << 24 | rgb & 16777215;
     }
 
-    private record Life(float right, float ahead, boolean you) {
+    private record Life(float right, float ahead) {
     }
 }

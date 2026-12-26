@@ -45,12 +45,24 @@ public final class PilotCheck {
         for (int yaw = -180; yaw <= 180; yaw++) {
             double x = Math.cos(Math.toRadians(yaw)), z = Math.sin(Math.toRadians(yaw));
             check(RayLimits.accepts(x, z, 0, RayLimits.DOWN) == (Math.abs(yaw) <= 60));
-            check(Math.abs(RayLimits.bearing(x, z)) <= Math.toRadians(60));
+            // Manual aiming preserves the direction even directly behind the hull.
+            double scale = RayLimits.pilotScale(Math.hypot(x, z));
+            check(Math.abs(Math.atan2(z * scale, x * scale) - Math.toRadians(yaw)) < 1e-9);
         }
         for (int pitch = -89; pitch <= 89; pitch++) {
             double y = Math.tan(Math.toRadians(pitch));
             check(RayLimits.accepts(1, 0, y, RayLimits.DOWN) == (pitch >= -55));
-            check(Math.abs(RayLimits.elevation(y, 1) - Math.toRadians(Math.max(-55, pitch))) < 1.0e-8);
+            double scale = RayLimits.pilotScale(Math.hypot(y, 1));
+            check(Math.abs(Math.atan2(y * scale, scale) - Math.toRadians(pitch)) < 1e-8);
+        }
+        check(RayLimits.pilotScale(0) == 0 && RayLimits.pilotScale(1e-7) == 0);
+        for (double distance : new double[]{0.0001, 0.5, 1, 34.56, 35, 36, 37, 260}) {
+            check(Math.abs(distance * RayLimits.pilotScale(distance) - Math.max(36, distance)) < 1e-8);
+        }
+        // At 130 ticks the second arm becomes available, while the first is still cooling.
+        for (int tick = 0; tick <= 180; tick++) {
+            check(RayLimits.ready(tick, 0, -100000, RayLimits.RELOAD) == (tick >= 179));
+            check(RayLimits.ready(tick, -100000, 0, RayLimits.SHARED) == (tick >= 130));
         }
         check(!RayLimits.ready(129, -10000, 0, 0));
         check(RayLimits.ready(130, -10000, 0, 0));

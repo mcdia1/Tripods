@@ -1,6 +1,7 @@
 package com.dadjo.tripode.client;
 
 import com.dadjo.tripode.anim.TripodRig;
+import com.dadjo.tripode.entity.HeatRay;
 import com.dadjo.tripode.entity.TripodEntity;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.PoseStack.Pose;
@@ -163,6 +164,7 @@ final class GunLight {
     }
 
     static BlockHitResult strike(TripodEntity e, Vec3 from, Vec3 dir) {
-        return e.level().clip(new ClipContext(from, from.add(dir.scale(154.0)), Block.COLLIDER, Fluid.NONE, e));
+        double reach = e.pilotId() >= 0 ? HeatRay.PILOT_RANGE : 154.0;
+        return e.level().clip(new ClipContext(from, from.add(dir.scale(reach)), Block.COLLIDER, Fluid.NONE, e));
     }
 }

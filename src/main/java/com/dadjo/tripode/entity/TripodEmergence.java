@@ -47,6 +47,7 @@ public class TripodEmergence extends Entity {
     private static final EntityDataAccessor<Vector3f> DATA_SURFACE = SynchedEntityData.defineId(TripodEmergence.class, EntityDataSerializers.VECTOR3);
     private boolean risen;
     public boolean invader;
+    public boolean standby;
     public long leaveAt;
     public UUID prowlFor;
     private final double[] crackAngle = new double[7];
@@ -227,7 +228,7 @@ public class TripodEmergence extends Entity {
             a.setPos(surface.x, surface.y, surface.z);
             a.entityData.set(DATA_SURFACE, surface.toVector3f());
             a.entityData.set(DATA_START, (int)sl.getGameTime());
-            sl.addFreshEntity(a);
+            if (!sl.addFreshEntity(a)) return null;
             a.keepAwake(sl);
             EmergenceSignal signal = new EmergenceSignal(surface.x, surface.y, surface.z, sl.getGameTime());
 
@@ -287,7 +288,8 @@ public class TripodEmergence extends Entity {
                 this.quake(sl, s, var8);
             }
 
-            if (var8 == 380 && !this.risen) {
+            // A restored standby event may resume after the exact trigger tick.
+            if (!this.risen && (var8 == RISE_AT || this.standby && var8 > RISE_AT)) {
                 this.rise(sl, s);
             }
 
@@ -447,14 +449,16 @@ public class TripodEmergence extends Entity {
 
             float yaw = near == null ? this.random.nextFloat() * 360.0F : (float)Math.toDegrees(Math.atan2(-(near.getX() - s.x), near.getZ() - s.z));
             tripod.moveTo(s.x, s.y - 40.0, s.z, yaw, 0.0F);
-            tripod.invader = this.invader;
-            tripod.leaveAt = this.leaveAt;
-            tripod.brain.prowlFor = this.prowlFor;
-            if (near != null) {
-                tripod.brain.closeInFirst(near);
+            if (this.standby) {
+                tripod.initializeStandby();
+            } else {
+                tripod.invader = this.invader;
+                tripod.leaveAt = this.leaveAt;
+                tripod.brain.prowlFor = this.prowlFor;
+                if (near != null) tripod.brain.closeInFirst(near);
             }
 
-            sl.addFreshEntity(tripod);
+            if (!sl.addFreshEntity(tripod)) return;
             tripod.keepAwake(sl);
             tripod.startDeploy(s, s.y);
         }
@@ -471,6 +475,14 @@ public class TripodEmergence extends Entity {
 
     protected void readAdditionalSaveData(CompoundTag tag) {
         this.risen = tag.getBoolean("Risen");
+        this.standby = tag.getBoolean("Standby");
+        if (this.standby && !this.risen && tag.contains("CrackAngle0")) {
+            for (int i = 0; i < CRACKS; i++) {
+                crackAngle[i] = tag.getDouble("CrackAngle" + i);
+                crackPhase[i] = tag.getDouble("CrackPhase" + i);
+                crackDone[i] = tag.getDouble("CrackDone" + i);
+            }
+        }
         this.invader = tag.getBoolean("Invader");
         this.leaveAt = tag.getLong("LeaveAt");
         if (tag.hasUUID("ProwlFor")) {
@@ -483,6 +495,15 @@ public class TripodEmergence extends Entity {
 
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putBoolean("Risen", this.risen);
+        tag.putBoolean("Standby", this.standby);
+        // Continue the existing fissures on reload instead of opening another random set.
+        if (this.standby && !this.risen) {
+            for (int i = 0; i < CRACKS; i++) {
+                tag.putDouble("CrackAngle" + i, crackAngle[i]);
+                tag.putDouble("CrackPhase" + i, crackPhase[i]);
+                tag.putDouble("CrackDone" + i, crackDone[i]);
+            }
+        }
         tag.putBoolean("Invader", this.invader);
         tag.putLong("LeaveAt", this.leaveAt);
         if (this.prowlFor != null) {

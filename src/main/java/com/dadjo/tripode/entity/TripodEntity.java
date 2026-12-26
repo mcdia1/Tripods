@@ -344,14 +344,12 @@ public class TripodEntity extends Monster {
         }
     }
 
-    /** Only the dedicated spawner calls this, before insertion into the level. */
+    /** Set ownership before insertion. startDeploy initializes the folded legs at the underground position. */
     public void initializeStandby() {
         if (isAddedToLevel() || personal() || invader || !(level() instanceof ServerLevel)) {
             throw new IllegalStateException("Expected a new, non-invasion tripod");
         }
         control = new TripodControl(true, null, "");
-        placeFeet();
-        updateParts();
     }
 
     boolean available(ServerPlayer p) {
@@ -624,7 +622,7 @@ public class TripodEntity extends Monster {
 
     BlockHitResult pilotHit() {
         Vec3 eye = pilotEye();
-        return level().clip(new ClipContext(eye, eye.add(pilotLook.scale(260)), Block.COLLIDER, Fluid.NONE, this));
+        return level().clip(new ClipContext(eye, eye.add(pilotLook.scale(HeatRay.PILOT_RANGE)), Block.COLLIDER, Fluid.NONE, this));
     }
 
     public Vec3 pilotTarget() {
@@ -1220,18 +1218,60 @@ public class TripodEntity extends Monster {
     }
 
     public void startDeploy(Vec3 at, double ground) {
-        this.deploying = true;
-        this.deployT = 0;
-        this.deployGround = ground;
-        this.deployBottom = new Vec3(at.x, ground + 8.0 - 2.0, at.z);
-        this.emergeFrom = ground - 40.0;
+        prepareDeployment(at, ground, 0);
         this.clearedY = (int)Math.floor(this.emergeFrom + 6.5);
         this.brokeThrough = false;
-        this.placed = true;
-        this.entityData.set(DATA_DEPLOYING, true);
-        this.entityData.set(DATA_AWAKE, false);
-        this.setPos(at.x, this.emergeFrom - 6.4, at.z);
+        this.setPos(at.x, this.emergeFrom - HULL_OFFSET, at.z);
         this.foldFeet();
+    }
+
+    private void prepareDeployment(Vec3 at, double ground, int ticks) {
+        deploying = true;
+        deployT = ticks;
+        deployGround = ground;
+        deployBottom = new Vec3(at.x, ground + EMERGE_SIT - 2.0, at.z);
+        emergeFrom = ground - EMERGE_DEPTH;
+        placed = true;
+        entityData.set(DATA_DEPLOYING, true);
+        int awakeTicks = ticks - EMERGE - DEPLOY_WAKE;
+        entityData.set(DATA_AWAKE, awakeTicks >= 0);
+        if (awakeTicks >= 0) entityData.set(DATA_AWAKE_AT, (int)level().getGameTime() - awakeTicks);
+    }
+
+    // The emergence entity owns only the storm and quake. Once it has risen, this
+    // entity must resume its own motion without digging the same shaft twice.
+    private void saveDeployment(CompoundTag tag) {
+        CompoundTag state = new CompoundTag();
+        state.putInt("Ticks", deployT);
+        state.putDouble("Ground", deployGround);
+        state.putInt("ClearedY", clearedY);
+        state.putBoolean("BrokeThrough", brokeThrough);
+        if (swing >= 0) {
+            state.putInt("Leg", swing);
+            state.putInt("StepTicks", swingT);
+            state.putDouble("TargetX", target[swing].x);
+            state.putDouble("TargetY", target[swing].y);
+            state.putDouble("TargetZ", target[swing].z);
+        }
+        tag.put("StandbyDeployment", state);
+    }
+
+    private void resumeDeployment(CompoundTag state) {
+        int ticks = state.getInt("Ticks");
+        if (ticks < 0 || ticks >= EMERGE + DEPLOY_DONE) return;
+        prepareDeployment(position(), state.getDouble("Ground"), ticks);
+        clearedY = state.getInt("ClearedY");
+        brokeThrough = state.getBoolean("BrokeThrough");
+        int leg = state.contains("Leg") ? state.getInt("Leg") : -1;
+        if (leg >= 0 && leg < 3) {
+            swing = leg;
+            swingT = Mth.clamp(state.getInt("StepTicks"), 0, DEPLOY_STEP - 1);
+            swingTicks = DEPLOY_STEP;
+            target[leg] = new Vec3(state.getDouble("TargetX"), state.getDouble("TargetY"), state.getDouble("TargetZ"));
+            entityData.set(DATA_STEP_TICKS, swingTicks);
+            entityData.set(DATA_SWING, (byte)leg);
+            sync(leg);
+        }
     }
 
     private void foldFeet() {
@@ -1244,7 +1284,7 @@ public class TripodEntity extends Monster {
     }
 
     private void emergeTick() {
-        double u = Mth.clamp(this.deployT / 260.0, 0.0, 1.0);
+        double u = Mth.clamp(this.deployT / (double)EMERGE, 0.0, 1.0);
         double e = u * u * (3.0 - 2.0 * u);
         double y = Mth.lerp(e, this.emergeFrom, this.deployBottom.y + 2.0) + (u < 1.0 ? 0.25 * Math.sin(this.deployT * 1.1) * (1.0 - u) : 0.0);
         this.setPos(this.deployBottom.x, y - 6.4, this.deployBottom.z);
@@ -1367,22 +1407,22 @@ public class TripodEntity extends Monster {
 
     private void deployTick() {
         this.deployT++;
-        if (this.deployT <= 260) {
+        if (this.deployT <= EMERGE) {
             this.emergeTick();
         } else {
-            int deployT = this.deployT - 260;
+            int deployT = this.deployT - EMERGE;
             if (this.swing >= 0 && ++this.swingT >= this.swingTicks) {
                 this.land(this.swing);
             }
 
             for (int i = 0; i < 3; i++) {
-                if (deployT == 20 + i * 75) {
-                    Vec3 at = around(this.deployBottom, this.getYRot(), LEG_ANGLES[i], 36.0);
+                if (deployT == 20 + i * DEPLOY_LEG_EVERY) {
+                    Vec3 at = around(this.deployBottom, this.getYRot(), LEG_ANGLES[i], DEPLOY_FOOT_OUT);
                     double y = floorAt(this.level(), at.x, at.z, this.deployGround + 24.0);
                     this.target[i] = new Vec3(at.x, Double.isNaN(y) ? this.deployGround : y, at.z);
                     this.swing = i;
                     this.swingT = 0;
-                    this.swingTicks = 70;
+                    this.swingTicks = DEPLOY_STEP;
                     this.entityData.set(DATA_STEP_TICKS, this.swingTicks);
                     this.entityData.set(DATA_SWING, (byte)i);
                     this.sync(i);
@@ -1394,16 +1434,16 @@ public class TripodEntity extends Monster {
 
             double low = this.deployBottom.y + 2.0;
             double high = (this.target[0].y + this.target[1].y + this.target[2].y) / 3.0 + 96.0;
-            double u = Mth.clamp((deployT - 260) / 240.0, 0.0, 1.0);
+            double u = Mth.clamp((deployT - DEPLOY_RISE_AT) / (double)DEPLOY_RISE, 0.0, 1.0);
             u = u * u * (3.0 - 2.0 * u);
             this.setPos(this.deployBottom.x, Mth.lerp(u, low, high) - 6.4, this.deployBottom.z);
-            if (deployT == 520) {
+            if (deployT == DEPLOY_WAKE) {
                 this.entityData.set(DATA_AWAKE, true);
                 this.entityData.set(DATA_AWAKE_AT, (int)this.level().getGameTime());
                 this.sound();
             }
 
-            if (deployT >= 600) {
+            if (deployT >= DEPLOY_DONE) {
                 this.deploying = false;
                 this.entityData.set(DATA_DEPLOYING, false);
             }
@@ -2548,7 +2588,8 @@ public class TripodEntity extends Monster {
             }
 
             sl.sendParticles(ParticleTypes.POOF, at.x, at.y + 0.5, at.z, 50, 5.0, 0.5, 5.0, 0.1);
-            if (!wasStomp) {
+            // Planting the legs of an unbound standby tripod is not an attack.
+            if (!wasStomp && !standby()) {
                 for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(6.5, 4.0, 6.5), ex -> ex != this && !friendly(ex) && !brought(ex))) {
                     e.hurt(this.damageSources().mobAttack(this), (float)this.getAttributeValue(Attributes.ATTACK_DAMAGE));
                     e.knockback(1.2, e.getX() - at.x, e.getZ() - at.z);
@@ -2722,6 +2763,7 @@ public class TripodEntity extends Monster {
             tag.putString("TripodMode", control.mode().name());
             tag.putLong("TripodOrder", order);
             if (ownerUUID() != null) tag.putUUID("OwnerUUID", ownerUUID());
+            if (deploying && standby() && !dying()) saveDeployment(tag);
             if (placed) {
                 for (int i = 0; i < 3; i++) {
                     tag.putDouble("LegX" + i, planted[i].x);
@@ -2774,6 +2816,9 @@ public class TripodEntity extends Monster {
                 sync(i);
             }
             placed = true;
+            if (standby() && tag.contains("StandbyDeployment", 10)) {
+                resumeDeployment(tag.getCompound("StandbyDeployment"));
+            }
         }
         this.sawNight = tag.getBoolean("SawNight");
         this.leaveAt = tag.getLong("LeaveAt");
